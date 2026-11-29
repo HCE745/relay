@@ -99,10 +99,18 @@ jobs:
           echo "Bumped versionCode: ${CURRENT} → ${NEW_CODE}"
           echo "Set versionName: ${{ steps.version.outputs.version_name }}"
 
-      # ── Decode keystore from secret ───────────────────────────────────────────
-      - name: Decode keystore
+      # ── Keystore: use the file already tracked in git ────────────────────────
+      # relay-release.keystore is committed to the repository.
+      # KEYSTORE_BASE64 is kept as a fallback for disaster recovery but should
+      # encode the same keystore; here we use the git-tracked file directly to
+      # ensure the file and signing credentials remain consistent.
+      - name: Verify keystore present
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > apps/relay/android/relay-release.keystore
+          if [ ! -f apps/relay/android/relay-release.keystore ]; then
+            echo "Keystore not found in checkout — falling back to KEYSTORE_BASE64 secret"
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > apps/relay/android/relay-release.keystore
+          fi
+          ls -la apps/relay/android/relay-release.keystore
 
       # ── Build release AAB ────────────────────────────────────────────────────
       - name: Build release AAB

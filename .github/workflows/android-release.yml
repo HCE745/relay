@@ -112,6 +112,48 @@ jobs:
           fi
           ls -la apps/relay/android/relay-release.keystore
 
+      # ── Pre-signing diagnostics ───────────────────────────────────────────────
+      # Verifies keystore integrity and secret mapping without exposing values.
+      - name: Verify signing configuration
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/apps/relay/android/relay-release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "=== Keystore file integrity ==="
+          sha256sum "$KEYSTORE_PATH"
+          echo "Expected: 4e17da600aef893881bd7f61c41204e952dff9ad3236eaf7f2908cc5a9ecaf51"
+          ACTUAL=$(sha256sum "$KEYSTORE_PATH" | awk '{print $1}')
+          if [ "$ACTUAL" = "4e17da600aef893881bd7f61c41204e952dff9ad3236eaf7f2908cc5a9ecaf51" ]; then
+            echo "MATCH: CI keystore is byte-for-byte identical to the locally verified file"
+          else
+            echo "MISMATCH: CI keystore differs from local — check git checkout integrity"
+            exit 1
+          fi
+
+          echo ""
+          echo "=== Secret lengths (no values exposed) ==="
+          echo "KEYSTORE_PASSWORD length: $(printf '%s' "$KEYSTORE_PASSWORD" | wc -c) chars"
+          echo "KEY_PASSWORD length:      $(printf '%s' "$KEY_PASSWORD" | wc -c) chars"
+          echo "KEY_ALIAS length:         $(printf '%s' "$KEY_ALIAS" | wc -c) chars"
+          echo "KEY_ALIAS value:          $KEY_ALIAS"
+
+          echo ""
+          echo "=== keytool keystore access test ==="
+          if keytool -list \
+              -storetype PKCS12 \
+              -keystore "$KEYSTORE_PATH" \
+              -storepass "$KEYSTORE_PASSWORD" \
+              -noprompt > /tmp/keytool_out.txt 2>&1; then
+            echo "SUCCESS: keytool opened keystore with provided KEYSTORE_PASSWORD"
+            grep -i "alias\|entry\|certificate" /tmp/keytool_out.txt || cat /tmp/keytool_out.txt
+          else
+            echo "FAILED: keytool could not open keystore"
+            cat /tmp/keytool_out.txt
+            exit 1
+          fi
+
       # ── Build release AAB ────────────────────────────────────────────────────
       - name: Build release AAB
         working-directory: apps/relay/android

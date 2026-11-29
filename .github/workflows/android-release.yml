@@ -73,6 +73,10 @@ jobs:
           # URL satisfies the validation check and is never used at runtime.
           DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci_placeholder"
           DIRECT_URL: "postgresql://ci:ci@localhost:5432/ci_placeholder"
+          # Placeholder values for module-level env guards (not production secrets).
+          # These satisfy import-time validation; no real signing or DB work occurs.
+          SESSION_SECRET: "ci-session-secret-placeholder-32ch"
+          CREDENTIAL_HMAC_SECRET: "ci-hmac-secret-placeholder-32chars"
 
       - name: Sync Capacitor Android project
         run: npx cap sync android

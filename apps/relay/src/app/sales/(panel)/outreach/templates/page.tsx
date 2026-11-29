@@ -10,6 +10,8 @@ interface Template {
   subject: string
   body: string
   isSystem: boolean
+  createdByRepId: string | null
+  ownedByCurrentUser: boolean
   updatedAt: string
 }
 
@@ -85,6 +87,7 @@ export default function TemplatesPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isManager, setIsManager] = useState(false)
+  const [isRep, setIsRep] = useState(false)
 
   const [creating, setCreating] = useState(false)
   const [savingNew, setSavingNew] = useState(false)
@@ -101,6 +104,7 @@ export default function TemplatesPage() {
         const d = await res.json()
         setTemplates(d.templates ?? [])
         setIsManager(d.isManager ?? false)
+        setIsRep(d.isRep ?? false)
       } else {
         setError("Failed to load templates")
       }
@@ -184,7 +188,7 @@ export default function TemplatesPage() {
           <h1 className="text-2xl font-bold text-white">Email Templates</h1>
           <p className="text-gray-400 text-sm mt-0.5">{templates.length} template{templates.length !== 1 ? "s" : ""}</p>
         </div>
-        {isManager && !creating && (
+        {(isManager || isRep) && !creating && (
           <button
             onClick={() => setCreating(true)}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium rounded-lg transition-colors"
@@ -219,7 +223,7 @@ export default function TemplatesPage() {
         <div className="text-center py-20">
           <FileText className="w-12 h-12 text-gray-700 mx-auto mb-3" />
           <p className="text-gray-500 mb-2">No templates yet</p>
-          {isManager && (
+          {(isManager || isRep) && (
             <button
               onClick={() => setCreating(true)}
               className="text-xs text-emerald-500 hover:text-emerald-400"
@@ -262,7 +266,7 @@ export default function TemplatesPage() {
                       <span className="text-[10px] text-gray-600 mr-2 hidden sm:block">
                         {formatDistanceToNow(new Date(t.updatedAt), { addSuffix: true })}
                       </span>
-                      {isManager && !t.isSystem && (
+                      {!t.isSystem && (isManager || t.ownedByCurrentUser) && (
                         <>
                           <button
                             onClick={() => { setEditingId(t.id); setExpandedId(null) }}

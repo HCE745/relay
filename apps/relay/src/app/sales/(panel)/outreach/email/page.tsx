@@ -176,7 +176,7 @@ export default function SalesEmailPage() {
 
   useEffect(() => {
     void load()
-    fetch("/api/super-admin/crm/email-templates")
+    fetch("/api/sales/templates")
       .then(r => r.json())
       .then(d => setTemplates((d as { templates: Template[] }).templates ?? []))
       .catch(() => null)

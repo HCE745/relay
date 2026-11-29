@@ -2119,18 +2119,21 @@ model FollowUpStage {
 }
 
 model CrmEmailTemplate {
-  id            String    @id @default(cuid())
-  name          String
-  subject       String
-  body          String
-  isSystem      Boolean   @default(false)
-  createdBySAId String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id             String    @id @default(cuid())
+  name           String
+  subject        String
+  body           String
+  isSystem       Boolean   @default(false)
+  createdBySAId  String?
+  createdByRepId String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
-  createdBySA SuperAdmin? @relation(fields: [createdBySAId], references: [id], onDelete: SetNull)
+  createdBySA  SuperAdmin? @relation(fields: [createdBySAId],  references: [id], onDelete: SetNull)
+  createdByRep SalesUser?  @relation("RepCreatedTemplates", fields: [createdByRepId], references: [id], onDelete: SetNull)
 
   @@index([createdBySAId])
+  @@index([createdByRepId])
 }
 
 model ImapConfig {
@@ -2894,6 +2897,7 @@ model SalesUser {
   researchLists            ProspectResearchList[] @relation("SalesUserResearchLists")
   researchJobs             ProspectResearchJob[]  @relation("SalesUserResearchJobs")
   crmRepImpersonationLogs  CrmRepImpersonationLog[] @relation("RepImpersonationLog")
+  createdTemplates         CrmEmailTemplate[]   @relation("RepCreatedTemplates")
   // Onboarding handoff
   onboardingSpecialist     Boolean   @default(false)
   submittedHandoffs        OnboardingHandoff[] @relation("HandoffSubmitter")

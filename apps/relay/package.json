@@ -87,6 +87,7 @@
     "dotenv": "17.4.2",
     "eslint": "9.39.4",
     "eslint-config-next": "16.2.7",
+    "happy-dom": "^21.0.4",
     "playwright": "1.61.1",
     "tailwindcss": "4.3.0",
     "tsx": "4.22.4",

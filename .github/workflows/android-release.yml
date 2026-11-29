@@ -66,6 +66,8 @@ jobs:
       - name: Build Next.js app
         run: pnpm --filter relay build
         working-directory: .
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
 
       - name: Sync Capacitor Android project
         run: npx cap sync android

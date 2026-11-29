@@ -33,6 +33,19 @@ export default function KioskDashboardPage() {
     },
   })
 
+  // BFCache protection: shared-device kiosk must never show a previous
+  // employee's session when the browser restores this page from cache.
+  // The pageshow event fires with persisted=true on a BFCache restore.
+  useEffect(() => {
+    function handlePageShow(event: PageTransitionEvent) {
+      if (event.persisted) {
+        router.replace("/kiosk/login")
+      }
+    }
+    window.addEventListener("pageshow", handlePageShow)
+    return () => window.removeEventListener("pageshow", handlePageShow)
+  }, [router])
+
   useEffect(() => {
     void fetch("/api/auth/me")
       .then(async res => {

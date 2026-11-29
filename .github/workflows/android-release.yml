@@ -6,6 +6,10 @@ on:
       version_name:
         description: "Version name (e.g. 1.2.0) — overrides tag when run manually"
         required: false
+      publish_to_play:
+        description: "Upload and publish to Google Play internal track (requires explicit authorization)"
+        type: boolean
+        default: false
   push:
     tags:
       - "v*"
@@ -110,12 +114,21 @@ jobs:
           echo "path=${AAB_PATH}" >> "$GITHUB_OUTPUT"
           echo "Found AAB: ${AAB_PATH}"
 
+      # ── Google Play upload (only when explicitly authorized) ─────────────────
+      # Runs only on workflow_dispatch with publish_to_play=true.
+      # Tag-triggered builds and dispatch runs with publish_to_play=false skip
+      # all four steps below; the signed AAB is still attached to the GitHub Release.
+      # To publish a previously validated AAB: re-run workflow_dispatch on the same
+      # tag/commit with publish_to_play=true (versionCode will be identical since
+      # build.gradle is not modified in the repository).
+
       # ── Authenticate with Google Play Developer API ──────────────────────────
       # The service account JSON is used to create a self-signed JWT (RS256),
       # which is exchanged for a short-lived OAuth2 bearer token.
       # Python's `cryptography` package is pre-installed on ubuntu-latest.
       - name: Get Google Play API access token
         id: gplay_auth
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_to_play == 'true'
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
@@ -166,6 +179,7 @@ jobs:
       # Step 1: open an edit session
       - name: Create Google Play edit
         id: gplay_edit
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_to_play == 'true'
         env:
           TOKEN: ${{ steps.gplay_auth.outputs.access_token }}
         run: |
@@ -181,6 +195,7 @@ jobs:
       # Step 2: upload the AAB into the edit
       - name: Upload AAB
         id: gplay_upload
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_to_play == 'true'
         env:
           TOKEN: ${{ steps.gplay_auth.outputs.access_token }}
           EDIT_ID: ${{ steps.gplay_edit.outputs.edit_id }}
@@ -198,6 +213,7 @@ jobs:
 
       # Step 3: assign the AAB to the internal track
       - name: Assign to internal track
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_to_play == 'true'
         env:
           TOKEN: ${{ steps.gplay_auth.outputs.access_token }}
           EDIT_ID: ${{ steps.gplay_edit.outputs.edit_id }}
@@ -224,6 +240,7 @@ jobs:
 
       # Step 4: commit the edit to make the release live on the track
       - name: Commit edit
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_to_play == 'true'
         env:
           TOKEN: ${{ steps.gplay_auth.outputs.access_token }}
           EDIT_ID: ${{ steps.gplay_edit.outputs.edit_id }}

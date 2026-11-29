@@ -68,6 +68,11 @@ jobs:
         working-directory: .
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"
+          # Prisma client validates DATABASE_URL at module initialisation time.
+          # The Android CI build does not connect to any database; a placeholder
+          # URL satisfies the validation check and is never used at runtime.
+          DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci_placeholder"
+          DIRECT_URL: "postgresql://ci:ci@localhost:5432/ci_placeholder"
 
       - name: Sync Capacitor Android project
         run: npx cap sync android

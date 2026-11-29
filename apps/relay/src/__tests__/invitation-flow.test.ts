@@ -20,7 +20,12 @@ vi.mock("@/lib/prisma", () => ({
     user:       { findUnique: vi.fn(), create: vi.fn(), findFirst: vi.fn() },
     organization: { findUnique: vi.fn() },
     userOrgMembership: { create: vi.fn(), upsert: vi.fn() },
+    $transaction: vi.fn(),
   },
+}))
+
+vi.mock("@/lib/staged-credentials", () => ({
+  applyStagedCredentials: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock("@/lib/session", () => ({
@@ -146,7 +151,22 @@ const WHITE_GLOVE_INVITE = {
 }
 
 describe("D1 — invitation acceptance session includes org subscription state", () => {
-  beforeEach(() => { vi.clearAllMocks() })
+  beforeEach(() => {
+    vi.clearAllMocks()
+    // new-user path calls prisma.$transaction(async tx => { tx.user.create; tx.userOrgMembership.create; tx.invitation.update })
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
+      const fakeTx = {
+        user:              { create: vi.mocked(prisma.user.create), update: vi.fn() },
+        userOrgMembership: { create: vi.mocked(prisma.userOrgMembership.create) },
+        invitation:        { update: vi.mocked(prisma.invitation.update) },
+        stagedCredential:  { findMany: vi.fn().mockResolvedValue([]) },
+        employeeBadge:     { create: vi.fn() },
+        employeeCredential: { upsert: vi.fn() },
+        singleCodeLookup:  { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      }
+      return fn(fakeTx)
+    })
+  })
 
   it("new user: createSession includes trialEndsAt, subscriptionStatus, plan, productLine", async () => {
     vi.mocked(prisma.invitation.findUnique).mockResolvedValue(WHITE_GLOVE_INVITE as never)

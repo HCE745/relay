@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 
 // ─── Mocks ─────────────────────────────────────────────────────────────────────
 
+vi.mock("server-only", () => ({}))
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     dashboardLayout: {
@@ -37,12 +39,7 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }))
 vi.mock("@/lib/analytics/metrics-engine", () => ({
   validateWidgetConfig: vi.fn((w: unknown) => ({ valid: true, config: w })),
-  MetricsRegistry: new Map([
-    ["issues.open", { calculate: vi.fn() }],
-    ["issues.overdue", { calculate: vi.fn() }],
-    ["issues.count", { calculate: vi.fn() }],
-    ["issues.benchmark", { calculate: vi.fn() }],
-  ]),
+  MetricsRegistry: { get: vi.fn() },
 }))
 
 import { prisma } from "@/lib/prisma"
@@ -227,8 +224,6 @@ describe("cross-location benchmark metric", () => {
   beforeEach(() => { vi.clearAllMocks() })
 
   it("returns benchmark result with one entry per location", async () => {
-    vi.mocked(prisma.dashboardLayout).mockImplementation(undefined as never)
-
     const mockBenchmarkResult = {
       type:       "benchmark",
       orgAverage: 5,

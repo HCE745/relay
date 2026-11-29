@@ -8,7 +8,7 @@
  * - Credential uniqueness model: same value + same secret → same index (org-scoped lookup)
  */
 
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 

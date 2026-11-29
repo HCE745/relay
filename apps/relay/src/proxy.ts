@@ -54,6 +54,10 @@ const PUBLIC_PATHS = [
   // Account deletion — required by app store policies, no login needed
   "/account/delete",
   "/api/account/delete-request",
+  // Kiosk Quick Access login — employee-facing page, uses its own session mechanism
+  // (relay-employee-session), not the standard admin session cookie.
+  // The dashboard page handles its own auth check via /api/auth/me.
+  "/kiosk",
 ]
 
 // Authenticated but bypass onboarding/billing guards

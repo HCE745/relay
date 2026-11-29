@@ -68,8 +68,8 @@ function makeReq(url: string, method = "GET", body?: unknown) {
   })
 }
 
-function makeParams(params: Record<string, string>) {
-  return { params: Promise.resolve(params) }
+function makeParams<T extends Record<string, string>>(params: T) {
+  return { params: Promise.resolve(params) as Promise<T & { id: string }> }
 }
 
 function makeFakeTx() {

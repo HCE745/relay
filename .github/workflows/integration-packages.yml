@@ -47,6 +47,9 @@ jobs:
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
+          # Diagnostics (safe — reveals only URL scheme, not the secret value)
+          echo "SUPABASE_URL length: ${#SUPABASE_URL}"
+          echo "SUPABASE_URL scheme: ${SUPABASE_URL%%:*}"
           CHANNEL="${{ github.event.inputs.publish_channel || 'stable' }}"
           HTTP=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
             "${SUPABASE_URL}/storage/v1/bucket" \

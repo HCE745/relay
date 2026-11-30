@@ -201,6 +201,7 @@ jobs:
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
+          SUPABASE_URL="$(printf '%s' "${SUPABASE_URL}" | tr -d '\r\n')"
           APK_PATH="${{ steps.apk.outputs.path }}"
           VERSION="${{ steps.apk.outputs.version }}"
           FNAME="relay-android-${VERSION}.apk"

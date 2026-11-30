@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<modules>
+  <module>
+    <id>software.getrelay.ignition</id>
+    <name>Relay</name>
+    <description>Relay industrial reporting integration for Inductive Automation Ignition. Adds system.relay scripting functions and tag change components for reporting equipment issues to Relay Cloud.</description>
+    <version>1.0.0</version>
+    <requiredignitionversion>8.1.0</requiredignitionversion>
+    <requiredframeworkversion>8</requiredframeworkversion>
+
+    <jar scope="G">relay-ignition-module-1.0.0.jar</jar>
+
+    <hook scope="G">software.getrelay.ignition.RelayGatewayHook</hook>
+
+    <depends scope="G" requiredversion="2.0.0">com.inductiveautomation.scripting</depends>
+
+    <license>
+      <url>https://getrelay.software/legal/licenses/ignition-module</url>
+    </license>
+  </module>
+</modules>

@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Relay Report</title>
+<style>
+  :root {
+    --relay-bg: #0f172a;
+    --relay-surface: #1e293b;
+    --relay-border: #334155;
+    --relay-text: #e2e8f0;
+    --relay-text-muted: #94a3b8;
+    --relay-accent: #3b82f6;
+    --relay-accent-hover: #2563eb;
+    --relay-success: #22c55e;
+    --relay-error: #ef4444;
+    --relay-warning: #f59e0b;
+    --relay-radius: 8px;
+    --relay-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--relay-font);
+    font-size: 15px;
+    background: var(--relay-bg);
+    color: var(--relay-text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .relay-card {
+    background: var(--relay-surface);
+    border: 1px solid var(--relay-border);
+    border-radius: 12px;
+    padding: 24px;
+    width: 100%;
+    max-width: 480px;
+  }
+
+  .relay-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .relay-logo {
+    width: 32px; height: 32px;
+    background: var(--relay-accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 16px; color: #fff;
+    flex-shrink: 0;
+  }
+
+  .relay-title { font-size: 17px; font-weight: 600; }
+  .relay-subtitle { font-size: 12px; color: var(--relay-text-muted); margin-top: 1px; }
+
+  .relay-status {
+    display: flex; align-items: center; gap: 6px;
+    margin-left: auto;
+    font-size: 12px; color: var(--relay-text-muted);
+  }
+
+  .relay-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--relay-text-muted);
+    transition: background 0.3s;
+  }
+  .relay-dot.ok   { background: var(--relay-success); }
+  .relay-dot.err  { background: var(--relay-error); }
+  .relay-dot.busy { background: var(--relay-warning); animation: pulse 1s infinite; }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  .relay-field { margin-bottom: 14px; }
+  .relay-label {
+    display: block; font-size: 12px; font-weight: 500;
+    color: var(--relay-text-muted); text-transform: uppercase;
+    letter-spacing: 0.05em; margin-bottom: 6px;
+  }
+
+  .relay-input, .relay-select, .relay-textarea {
+    width: 100%; background: var(--relay-bg);
+    border: 1px solid var(--relay-border);
+    border-radius: var(--relay-radius);
+    color: var(--relay-text); font-family: var(--relay-font);
+    font-size: 15px; padding: 10px 12px;
+    transition: border-color 0.15s;
+    appearance: none; -webkit-appearance: none;
+  }
+  .relay-input:focus, .relay-select:focus, .relay-textarea:focus {
+    outline: none; border-color: var(--relay-accent);
+  }
+  .relay-textarea { resize: vertical; min-height: 72px; }
+
+  .relay-row { display: flex; gap: 10px; }
+  .relay-row > * { flex: 1; }
+
+  .relay-btn {
+    width: 100%; padding: 12px;
+    background: var(--relay-accent); color: #fff;
+    border: none; border-radius: var(--relay-radius);
+    font-size: 15px; font-weight: 600;
+    cursor: pointer; transition: background 0.15s, opacity 0.15s;
+    margin-top: 4px;
+  }
+  .relay-btn:hover:not(:disabled) { background: var(--relay-accent-hover); }
+  .relay-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .relay-categories {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .relay-cat-btn {
+    padding: 10px 8px; background: var(--relay-bg);
+    border: 1.5px solid var(--relay-border);
+    border-radius: var(--relay-radius);
+    color: var(--relay-text); font-size: 13px;
+    cursor: pointer; text-align: center;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .relay-cat-btn.selected {
+    border-color: var(--relay-accent);
+    background: rgba(59,130,246,0.15);
+  }
+
+  .relay-toast {
+    display: none; position: fixed;
+    top: 20px; left: 50%; transform: translateX(-50%);
+    padding: 12px 24px; border-radius: 8px;
+    font-size: 14px; font-weight: 500; z-index: 100;
+    animation: slideIn 0.2s ease-out;
+  }
+  .relay-toast.success { display: flex; background: #166534; color: #bbf7d0; }
+  .relay-toast.error   { display: flex; background: #991b1b; color: #fecaca; }
+
+  @keyframes slideIn { from{opacity:0;top:0} to{opacity:1;top:20px} }
+
+  .relay-workstation {
+    font-size: 11px; color: var(--relay-text-muted);
+    text-align: center; margin-top: 12px;
+  }
+</style>
+</head>
+<body>
+
+<div class="relay-card">
+  <div class="relay-header">
+    <div class="relay-logo">R</div>
+    <div>
+      <div class="relay-title" id="orgName">Report Issue</div>
+      <div class="relay-subtitle">Relay — Industrial Reporting</div>
+    </div>
+    <div class="relay-status">
+      <div class="relay-dot" id="statusDot"></div>
+      <span id="statusText">Idle</span>
+    </div>
+  </div>
+
+  <!-- Quick category buttons (shown in compact/andon mode) -->
+  <div class="relay-field" id="categoryQuickField" style="display:none">
+    <label class="relay-label">Report Type</label>
+    <div class="relay-categories" id="categoryBtns"></div>
+  </div>
+
+  <!-- Full form (shown in advanced mode) -->
+  <div id="fullForm">
+    <div class="relay-field">
+      <label class="relay-label" for="titleInput">Title *</label>
+      <input class="relay-input" id="titleInput" type="text"
+             placeholder="Briefly describe the issue…" autocomplete="off" />
+    </div>
+
+    <div class="relay-row">
+      <div class="relay-field">
+        <label class="relay-label" for="categorySelect">Category</label>
+        <select class="relay-select" id="categorySelect">
+          <option value="GENERAL">General</option>
+          <option value="EQUIPMENT_BREAKDOWN">Equipment Breakdown</option>
+          <option value="MAINTENANCE">Maintenance</option>
+          <option value="SAFETY">Safety</option>
+          <option value="SUPPLY_SHORTAGE">Supply Shortage</option>
+          <option value="INJURY">Injury</option>
+          <option value="FACILITY">Facility</option>
+          <option value="VEHICLE">Vehicle</option>
+          <option value="EMPLOYEE">Employee</option>
+        </select>
+      </div>
+      <div class="relay-field">
+        <label class="relay-label" for="prioritySelect">Priority</label>
+        <select class="relay-select" id="prioritySelect">
+          <option value="MEDIUM">Medium</option>
+          <option value="LOW">Low</option>
+          <option value="HIGH">High</option>
+          <option value="CRITICAL">Critical</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="relay-field" id="descField">
+      <label class="relay-label" for="descInput">Description (optional)</label>
+      <textarea class="relay-textarea" id="descInput"
+                placeholder="Additional details…"></textarea>
+    </div>
+  </div>
+
+  <button class="relay-btn" id="submitBtn" onclick="submitReport()">Submit Report</button>
+
+  <div class="relay-workstation" id="wsLabel"></div>
+</div>
+
+<div class="relay-toast" id="toast"></div>
+
+<script>
+// ── Configuration (injected by WinCC Unified or set via URL params) ──────────
+//
+// WinCC Unified Custom Web Controls receive properties via window.relayConfig
+// set before the iframe/control loads. Alternatively, URL parameters are used
+// for direct HMI browser embedding.
+//
+// Properties:
+//   deviceToken    — Relay External Device API bearer token (required)
+//   apiUrl         — API base URL (default: https://app.getrelay.software)
+//   orgName        — Display name shown in the header
+//   stationId      — Workstation/machine identifier appended to reports
+//   locationId     — Relay location ID to associate with reported issues
+//   departmentId   — Relay department ID to associate with reported issues
+//   mode           — "full" (default) | "compact" | "andon"
+//   categories     — Comma-separated list of allowed categories (compact/andon mode)
+//   defaultTitle   — Pre-filled issue title (andon mode)
+//   defaultCategory — Pre-selected category
+//   compact        — "1" to hide description field
+//
+// URL param examples:
+//   /relay-embedded.html?deviceToken=abc123&orgName=Plant+A&mode=andon&categories=EQUIPMENT_BREAKDOWN,SAFETY
+
+(function() {
+  "use strict";
+
+  // ── Config resolution ────────────────────────────────────────────────────
+  var cfg = window.relayConfig || {};
+
+  function urlParam(name) {
+    var m = new RegExp("[?&]" + name + "=([^&]*)").exec(location.search);
+    return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : null;
+  }
+
+  var TOKEN      = cfg.deviceToken   || urlParam("deviceToken")   || "";
+  var API_URL    = cfg.apiUrl        || urlParam("apiUrl")        || "https://app.getrelay.software";
+  var ORG_NAME   = cfg.orgName       || urlParam("orgName")       || "Report Issue";
+  var STATION_ID = cfg.stationId     || urlParam("stationId")     || "";
+  var LOCATION_ID= cfg.locationId    || urlParam("locationId")    || "";
+  var DEPT_ID    = cfg.departmentId  || urlParam("departmentId")  || "";
+  var MODE       = cfg.mode          || urlParam("mode")          || "full";
+  var CATS_RAW   = cfg.categories    || urlParam("categories")    || "EQUIPMENT_BREAKDOWN,MAINTENANCE,SAFETY,GENERAL";
+  var DEF_TITLE  = cfg.defaultTitle  || urlParam("defaultTitle")  || "";
+  var DEF_CAT    = cfg.defaultCategory || urlParam("defaultCategory") || "GENERAL";
+  var IS_COMPACT = cfg.compact === "1" || urlParam("compact") === "1";
+
+  var CATEGORIES  = CATS_RAW.split(",").map(function(s){ return s.trim(); }).filter(Boolean);
+
+  var CATEGORY_LABELS = {
+    "GENERAL": "General",
+    "EQUIPMENT_BREAKDOWN": "Equipment Breakdown",
+    "MAINTENANCE": "Maintenance",
+    "SAFETY": "Safety",
+    "SUPPLY_SHORTAGE": "Supply Shortage",
+    "INJURY": "Injury",
+    "FACILITY": "Facility",
+    "VEHICLE": "Vehicle",
+    "EMPLOYEE": "Employee",
+    "CUSTOMER_COMPLAINT": "Customer Complaint",
+  };
+
+  // ── UI initialisation ────────────────────────────────────────────────────
+  document.getElementById("orgName").textContent = ORG_NAME;
+
+  if (STATION_ID) {
+    document.getElementById("wsLabel").textContent = "Station: " + STATION_ID;
+  }
+
+  if (DEF_TITLE) {
+    document.getElementById("titleInput").value = DEF_TITLE;
+  }
+
+  if (DEF_CAT) {
+    var sel = document.getElementById("categorySelect");
+    for (var i = 0; i < sel.options.length; i++) {
+      if (sel.options[i].value === DEF_CAT) { sel.selectedIndex = i; break; }
+    }
+  }
+
+  if (IS_COMPACT) {
+    document.getElementById("descField").style.display = "none";
+  }
+
+  // Compact/andon mode: show quick category buttons
+  if (MODE === "compact" || MODE === "andon") {
+    document.getElementById("categoryQuickField").style.display = "";
+    if (MODE === "andon") {
+      document.getElementById("fullForm").style.display = "none";
+    }
+    var btnsContainer = document.getElementById("categoryBtns");
+    var selectedCat = DEF_CAT || CATEGORIES[0];
+
+    CATEGORIES.forEach(function(cat) {
+      var btn = document.createElement("button");
+      btn.className = "relay-cat-btn" + (cat === selectedCat ? " selected" : "");
+      btn.textContent = CATEGORY_LABELS[cat] || cat;
+      btn.dataset.cat = cat;
+      btn.onclick = function() {
+        document.querySelectorAll(".relay-cat-btn").forEach(function(b){ b.classList.remove("selected"); });
+        btn.classList.add("selected");
+        selectedCat = cat;
+      };
+      btnsContainer.appendChild(btn);
+    });
+
+    // Override submit to use quick category
+    window._getQuickCategory = function() { return selectedCat; };
+  }
+
+  // ── Status helpers ───────────────────────────────────────────────────────
+  function setStatus(state, text) {
+    var dot = document.getElementById("statusDot");
+    var txt = document.getElementById("statusText");
+    dot.className = "relay-dot " + state;
+    txt.textContent = text;
+  }
+
+  // ── Toast ────────────────────────────────────────────────────────────────
+  function showToast(type, msg) {
+    var t = document.getElementById("toast");
+    t.textContent = msg;
+    t.className = "relay-toast " + type;
+    setTimeout(function() { t.className = "relay-toast"; }, 3500);
+  }
+
+  // ── Idempotency key ──────────────────────────────────────────────────────
+  function makeIKey() {
+    return "relay-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+  }
+
+  // ── Submit ───────────────────────────────────────────────────────────────
+  window.submitReport = function() {
+    if (!TOKEN) {
+      showToast("error", "Device token not configured.");
+      return;
+    }
+
+    var title, category, priority, description;
+
+    if (MODE === "andon" && window._getQuickCategory) {
+      title       = DEF_TITLE || (ORG_NAME + " — Issue Reported");
+      category    = window._getQuickCategory();
+      priority    = "HIGH";
+      description = STATION_ID ? "Station: " + STATION_ID : "";
+    } else {
+      title       = document.getElementById("titleInput").value.trim();
+      category    = window._getQuickCategory
+                      ? window._getQuickCategory()
+                      : document.getElementById("categorySelect").value;
+      priority    = document.getElementById("prioritySelect").value;
+      description = document.getElementById("descInput") ? document.getElementById("descInput").value.trim() : "";
+    }
+
+    if (!title) {
+      showToast("error", "Please enter a title.");
+      document.getElementById("titleInput") && document.getElementById("titleInput").focus();
+      return;
+    }
+
+    var body = {
+      title:    title,
+      category: category,
+      priority: priority,
+    };
+    if (description) body.description = description;
+    if (STATION_ID)  body.stationId   = STATION_ID;
+    if (LOCATION_ID) body.locationId  = LOCATION_ID;
+    if (DEPT_ID)     body.departmentId = DEPT_ID;
+
+    var ikey = makeIKey();
+
+    setStatus("busy", "Sending…");
+    document.getElementById("submitBtn").disabled = true;
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", API_URL + "/api/ext/v1/report");
+    xhr.setRequestHeader("Content-Type", "application/json");
+    xhr.setRequestHeader("Authorization", "Bearer " + TOKEN);
+    xhr.setRequestHeader("Idempotency-Key", ikey);
+    xhr.timeout = 15000;
+
+    xhr.onload = function() {
+      var ok = xhr.status === 201 || xhr.status === 200;
+      if (ok) {
+        setStatus("ok", "Reported");
+        showToast("success", "Issue reported successfully.");
+        // Reset form
+        if (document.getElementById("titleInput"))
+          document.getElementById("titleInput").value = DEF_TITLE || "";
+        if (document.getElementById("descInput"))
+          document.getElementById("descInput").value = "";
+        // Notify WinCC (if running as a Custom Web Control)
+        if (window.parent && window.parent !== window) {
+          try {
+            var resp = JSON.parse(xhr.responseText);
+            window.parent.postMessage({ type: "relay:reported", issueId: resp.issueId }, "*");
+          } catch(e) {}
+        }
+        setTimeout(function(){ setStatus("", "Idle"); }, 3000);
+      } else {
+        setStatus("err", "Error");
+        try {
+          var e = JSON.parse(xhr.responseText);
+          showToast("error", e.error || ("Error " + xhr.status));
+        } catch(ex) {
+          showToast("error", "Error " + xhr.status);
+        }
+        setTimeout(function(){ setStatus("", "Idle"); }, 3000);
+      }
+      document.getElementById("submitBtn").disabled = false;
+    };
+
+    xhr.onerror = xhr.ontimeout = function() {
+      setStatus("err", "Offline");
+      showToast("error", "Could not reach Relay. Check connection.");
+      document.getElementById("submitBtn").disabled = false;
+      setTimeout(function(){ setStatus("", "Idle"); }, 5000);
+    };
+
+    xhr.send(JSON.stringify(body));
+  };
+
+  // ── Keyboard: Enter submits ───────────────────────────────────────────────
+  document.addEventListener("keydown", function(e) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      window.submitReport();
+    }
+  });
+
+})();
+</script>
+</body>
+</html>

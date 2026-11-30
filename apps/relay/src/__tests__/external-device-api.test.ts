@@ -106,6 +106,8 @@ beforeEach(() => {
     }
     return callback(tx)
   })
+  // Default heartbeat update — fire-and-forget, should not affect test assertions
+  mockDeviceU.mockResolvedValue({} as never)
 })
 
 // ─── External Device Reporting API ───────────────────────────────────────────

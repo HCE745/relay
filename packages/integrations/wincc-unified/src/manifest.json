@@ -1,0 +1,85 @@
+{
+  "type": "object",
+  "name": "RelayReport",
+  "version": "1.0.0",
+  "description": "Relay issue reporting control for WinCC Unified. Embeds the Relay External Device reporting interface as a reusable HMI widget.",
+  "vendor": "Relay",
+  "properties": [
+    {
+      "name": "DeviceToken",
+      "type": "String",
+      "access": "ReadWrite",
+      "description": "Relay External Device bearer token. Generate via Relay admin panel → Settings → External Devices.",
+      "defaultValue": ""
+    },
+    {
+      "name": "ApiUrl",
+      "type": "String",
+      "access": "ReadWrite",
+      "description": "Relay API base URL.",
+      "defaultValue": "https://app.getrelay.software"
+    },
+    {
+      "name": "OrgName",
+      "type": "String",
+      "access": "ReadWrite",
+      "description": "Organization name displayed in the control header.",
+      "defaultValue": "Report Issue"
+    },
+    {
+      "name": "StationId",
+      "type": "String",
+      "access": "ReadWrite",
+      "description": "Workstation or machine identifier. Attached to every reported issue.",
+      "defaultValue": ""
+    },
+    {
+      "name": "LocationId",
+      "type": "String",
+      "access": "ReadWrite",
+      "description": "Relay location ID to associate with reported issues.",
+      "defaultValue": ""
+    },
+    {
+      "name": "DepartmentId",
+      "type": "String",
+      "access": "ReadWrite",
+      "description": "Relay department ID to associate with reported issues.",
+      "defaultValue": ""
+    },
+    {
+      "name": "Mode",
+      "type": "String",
+      "access": "ReadWrite",
+      "description": "Display mode: 'full' (all fields), 'compact' (category buttons + title), 'andon' (category buttons only, one-tap reporting).",
+      "defaultValue": "full"
+    },
+    {
+      "name": "Categories",
+      "type": "String",
+      "access": "ReadWrite",
+      "description": "Comma-separated list of issue categories shown in compact/andon mode.",
+      "defaultValue": "EQUIPMENT_BREAKDOWN,MAINTENANCE,SAFETY,GENERAL"
+    },
+    {
+      "name": "DefaultTitle",
+      "type": "String",
+      "access": "ReadWrite",
+      "description": "Pre-filled issue title. Use in andon mode where operators tap a category button.",
+      "defaultValue": ""
+    },
+    {
+      "name": "DefaultCategory",
+      "type": "String",
+      "access": "ReadWrite",
+      "description": "Pre-selected category.",
+      "defaultValue": "GENERAL"
+    }
+  ],
+  "events": [
+    {
+      "name": "OnReported",
+      "description": "Fired when an issue is successfully submitted. Event data: { issueId: string }"
+    }
+  ]
+}

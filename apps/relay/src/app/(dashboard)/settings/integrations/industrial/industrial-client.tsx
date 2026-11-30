@@ -1,0 +1,440 @@
+"use client"
+
+import { useState } from "react"
+import { Download, Package, Cpu, Wifi, WifiOff, ChevronDown, ChevronRight, ExternalLink, AlertCircle, CheckCircle, Clock, Beaker, Info } from "lucide-react"
+import { formatDistanceToNow } from "date-fns"
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+interface DeviceRow {
+  id: string
+  name: string
+  deviceType: string
+  integrationPackage: string | null
+  softwareVersion: string | null
+  manufacturer: string | null
+  model: string | null
+  lastHeartbeatAt: string | null
+  isActive: boolean
+  createdAt: string
+}
+
+interface IntegrationPackage {
+  id: string
+  name: string
+  category: string
+  platform: string
+  manufacturer: string
+  description: string
+  version: string
+  status: "available" | "simulation_tested" | "beta" | "pending_validation" | "approval_required" | "unavailable"
+  filesize?: string
+  releaseDate?: string
+  documentation?: string
+  installInstructions: string
+  supportedVersions: string
+  deviceType: string
+}
+
+// ── Integration catalog ───────────────────────────────────────────────────────
+
+const PACKAGES: IntegrationPackage[] = [
+  {
+    id: "wincc-unified-cwc",
+    name: "Relay Report — WinCC Unified",
+    category: "HMI / SCADA",
+    platform: "Siemens WinCC Unified",
+    manufacturer: "Siemens",
+    description: "Custom Web Control (CWC) for WinCC Unified V17+. Embeds the Relay issue reporting interface as a native HMI widget with full/compact/andon modes.",
+    version: "1.0.0",
+    status: "simulation_tested",
+    filesize: "18 KB",
+    releaseDate: "2026-11-29",
+    installInstructions: "Install via TIA Portal → Options → Custom Web Controls → Install. Requires WinCC Unified V17+.",
+    supportedVersions: "WinCC Unified V17, V18, V19",
+    deviceType: "WINCC_CWC",
+  },
+  {
+    id: "ignition-module",
+    name: "Relay — Ignition Module",
+    category: "HMI / SCADA",
+    platform: "Inductive Automation Ignition",
+    manufacturer: "Inductive Automation",
+    description: "Ignition Gateway module adding system.relay scripting functions. Report issues from tag change scripts, alarm pipelines, and timer scripts with one line of Python.",
+    version: "1.0.0",
+    status: "approval_required",
+    filesize: "—",
+    releaseDate: "2026-11-29",
+    installInstructions: "Install via Ignition Gateway → Config → Modules → Install or Upgrade. Unsigned — requires 'Allow Unsigned Modules' enabled in Gateway settings, or Inductive Automation signing approval.",
+    supportedVersions: "Ignition 8.1.0+",
+    deviceType: "IGNITION",
+  },
+  {
+    id: "tulip-connector",
+    name: "Relay Connector — Tulip",
+    category: "MES",
+    platform: "Tulip",
+    manufacturer: "Tulip Interfaces",
+    description: "HTTP connector configuration for Tulip. Add to your Tulip workspace to report issues from any app via the reportIssue function.",
+    version: "1.0.0",
+    status: "simulation_tested",
+    filesize: "2 KB",
+    releaseDate: "2026-11-29",
+    installInstructions: "In Tulip, go to Settings → Connectors → Create Connector → HTTP. Import the JSON configuration file.",
+    supportedVersions: "All Tulip versions",
+    deviceType: "TULIP",
+  },
+  {
+    id: "edge-gateway",
+    name: "Relay Edge Gateway",
+    category: "Gateway",
+    platform: "Windows / Linux / Docker",
+    manufacturer: "Generic",
+    description: "Standalone gateway application. Connects industrial equipment via MQTT, OPC UA, Modbus TCP/RTU, and HTTP to Relay Cloud. Includes offline queue and auto-reconnect.",
+    version: "1.0.0",
+    status: "simulation_tested",
+    filesize: "—",
+    releaseDate: "2026-11-29",
+    installInstructions: "Run with Node.js 18+ or Docker. Configure relay-gateway.json with your device token and protocol settings.",
+    supportedVersions: "Node.js 18+, Docker, Windows, Linux, ARM",
+    deviceType: "GATEWAY",
+  },
+  {
+    id: "node-red-contrib-relay",
+    name: "node-red-contrib-relay",
+    category: "Automation",
+    platform: "Node-RED",
+    manufacturer: "Generic",
+    description: "Node-RED contribution package. Adds relay-config, relay-report, and relay-status nodes. Install via the Node-RED palette manager or npm.",
+    version: "1.0.0",
+    status: "simulation_tested",
+    filesize: "—",
+    releaseDate: "2026-11-29",
+    installInstructions: "In Node-RED, go to Menu → Manage Palette → Install. Search for 'node-red-contrib-relay'. Or run: npm install node-red-contrib-relay",
+    supportedVersions: "Node-RED 3.0+, Node.js 18+",
+    deviceType: "NODE_RED",
+  },
+  {
+    id: "siemens-ie-app",
+    name: "Relay — Siemens Industrial Edge App",
+    category: "IIoT",
+    platform: "Siemens Industrial Edge",
+    manufacturer: "Siemens",
+    description: "Industrial Edge application package. Deploys as a container on Siemens IEM-compatible Edge devices.",
+    version: "—",
+    status: "pending_validation",
+    installInstructions: "Requires Siemens Industrial Edge Management System (IEM). App signing requires Siemens approval.",
+    supportedVersions: "IEM V1.5+",
+    deviceType: "GATEWAY",
+  },
+  {
+    id: "rockwell-optix",
+    name: "Relay Widget — FactoryTalk Optix",
+    category: "HMI / SCADA",
+    platform: "Rockwell FactoryTalk Optix",
+    manufacturer: "Rockwell Automation",
+    description: "FactoryTalk Optix widget using the embedded browser control to load the Relay terminal interface.",
+    version: "—",
+    status: "pending_validation",
+    installInstructions: "Import the .optix project template. Requires Rockwell FactoryTalk Optix 1.4+.",
+    supportedVersions: "FactoryTalk Optix 1.4+",
+    deviceType: "OTHER",
+  },
+  {
+    id: "beckhoff-twincat",
+    name: "Relay Control — Beckhoff TwinCAT HMI",
+    category: "HMI / SCADA",
+    platform: "Beckhoff TwinCAT HMI",
+    manufacturer: "Beckhoff",
+    description: "TwinCAT HMI custom control wrapping the Relay terminal interface.",
+    version: "—",
+    status: "pending_validation",
+    installInstructions: "Requires TwinCAT HMI Engineering and TwinCAT HMI Server. Import the control package.",
+    supportedVersions: "TwinCAT HMI 1.12+",
+    deviceType: "OTHER",
+  },
+  {
+    id: "sap-dm",
+    name: "Relay — SAP Digital Manufacturing",
+    category: "MES",
+    platform: "SAP Digital Manufacturing",
+    manufacturer: "SAP",
+    description: "Production operator dashboard plugin for SAP Digital Manufacturing. Reports issues to Relay from the shop floor UI.",
+    version: "—",
+    status: "pending_validation",
+    installInstructions: "Requires SAP Digital Manufacturing Cloud. Configuration via SAP BTP Extension deployment.",
+    supportedVersions: "SAP Digital Manufacturing Cloud 2024+",
+    deviceType: "MES",
+  },
+]
+
+const STATUS_CONFIG = {
+  available: { label: "Available", color: "text-green-700 bg-green-50 border-green-200", Icon: CheckCircle },
+  simulation_tested: { label: "Simulation Tested", color: "text-blue-700 bg-blue-50 border-blue-200", Icon: Beaker },
+  beta: { label: "Beta", color: "text-purple-700 bg-purple-50 border-purple-200", Icon: Beaker },
+  pending_validation: { label: "Pending Hardware Validation", color: "text-amber-700 bg-amber-50 border-amber-200", Icon: Clock },
+  approval_required: { label: "Manufacturer Approval Required", color: "text-orange-700 bg-orange-50 border-orange-200", Icon: AlertCircle },
+  unavailable: { label: "Unavailable", color: "text-gray-500 bg-gray-50 border-gray-200", Icon: Info },
+}
+
+const CATEGORIES = ["All", "HMI / SCADA", "MES", "Gateway", "Automation", "IIoT"]
+
+// ── Components ────────────────────────────────────────────────────────────────
+
+function StatusBadge({ status }: { status: IntegrationPackage["status"] }) {
+  const cfg = STATUS_CONFIG[status]
+  return (
+    <span className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border ${cfg.color}`}>
+      <cfg.Icon className="w-3 h-3" />
+      {cfg.label}
+    </span>
+  )
+}
+
+function PackageCard({ pkg }: { pkg: IntegrationPackage }) {
+  const [expanded, setExpanded] = useState(false)
+  const canDownload = pkg.status === "available" || pkg.status === "simulation_tested" || pkg.status === "beta"
+
+  return (
+    <div className="border border-gray-200 rounded-xl overflow-hidden hover:border-gray-300 transition-colors">
+      <button
+        onClick={() => setExpanded(e => !e)}
+        className="w-full text-left p-4 flex items-start gap-3 hover:bg-gray-50 transition-colors"
+      >
+        <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center shrink-0">
+          <Package className="w-5 h-5 text-gray-500" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-start justify-between gap-2 flex-wrap">
+            <div>
+              <div className="font-medium text-sm text-gray-900">{pkg.name}</div>
+              <div className="text-xs text-gray-500 mt-0.5">{pkg.platform} · {pkg.manufacturer}</div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <StatusBadge status={pkg.status} />
+              {expanded ? <ChevronDown className="w-4 h-4 text-gray-400" /> : <ChevronRight className="w-4 h-4 text-gray-400" />}
+            </div>
+          </div>
+          <p className="text-xs text-gray-600 mt-1.5 line-clamp-2">{pkg.description}</p>
+        </div>
+      </button>
+
+      {expanded && (
+        <div className="border-t border-gray-100 p-4 bg-gray-50 space-y-3">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs">
+            <div>
+              <span className="text-gray-500">Version</span>
+              <div className="font-medium text-gray-800 mt-0.5">{pkg.version}</div>
+            </div>
+            {pkg.filesize && (
+              <div>
+                <span className="text-gray-500">Package size</span>
+                <div className="font-medium text-gray-800 mt-0.5">{pkg.filesize}</div>
+              </div>
+            )}
+            <div className="col-span-2">
+              <span className="text-gray-500">Supported versions</span>
+              <div className="font-medium text-gray-800 mt-0.5">{pkg.supportedVersions}</div>
+            </div>
+            <div className="col-span-2">
+              <span className="text-gray-500">Installation</span>
+              <div className="text-gray-700 mt-0.5">{pkg.installInstructions}</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 pt-1">
+            {canDownload ? (
+              <a
+                href={`/api/ext/v1/downloads/${pkg.id}`}
+                className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download {pkg.version}
+              </a>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 bg-gray-100 text-gray-400 rounded-lg cursor-not-allowed">
+                <Download className="w-3.5 h-3.5" />
+                Not yet available
+              </span>
+            )}
+            <a
+              href={`/settings/external-devices`}
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 border border-gray-200 hover:bg-white text-gray-600 rounded-lg transition-colors"
+            >
+              <Cpu className="w-3.5 h-3.5" />
+              Register Device
+            </a>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function DeviceLifecycleRow({ device }: { device: DeviceRow }) {
+  const isOnline = device.lastHeartbeatAt &&
+    Date.now() - new Date(device.lastHeartbeatAt).getTime() < 10 * 60 * 1000
+
+  return (
+    <div className="flex items-center gap-3 py-3 border-b border-gray-100 last:border-0">
+      <div className={`w-2 h-2 rounded-full shrink-0 ${isOnline ? "bg-green-500" : device.isActive ? "bg-gray-300" : "bg-red-400"}`} />
+      <div className="flex-1 min-w-0">
+        <div className="text-sm font-medium text-gray-900 truncate">{device.name}</div>
+        <div className="text-xs text-gray-500 mt-0.5">
+          {device.integrationPackage || device.deviceType}
+          {device.softwareVersion && ` v${device.softwareVersion}`}
+          {device.manufacturer && ` · ${device.manufacturer}`}
+          {device.model && ` ${device.model}`}
+        </div>
+      </div>
+      <div className="text-right shrink-0">
+        <div className="text-xs font-medium text-gray-700">
+          {isOnline ? (
+            <span className="flex items-center gap-1 text-green-700"><Wifi className="w-3 h-3" /> Online</span>
+          ) : device.isActive ? (
+            <span className="flex items-center gap-1 text-gray-500"><WifiOff className="w-3 h-3" /> Offline</span>
+          ) : (
+            <span className="text-red-500">Revoked</span>
+          )}
+        </div>
+        {device.lastHeartbeatAt && (
+          <div className="text-xs text-gray-400 mt-0.5">
+            {formatDistanceToNow(new Date(device.lastHeartbeatAt), { addSuffix: true })}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ── Main component ────────────────────────────────────────────────────────────
+
+export function IndustrialDownloadCenter({ devices }: { devices: DeviceRow[] }) {
+  const [category, setCategory] = useState("All")
+  const [search, setSearch] = useState("")
+
+  const filtered = PACKAGES.filter(p => {
+    if (category !== "All" && p.category !== category) return false
+    if (search) {
+      const q = search.toLowerCase()
+      return p.name.toLowerCase().includes(q) ||
+             p.platform.toLowerCase().includes(q) ||
+             p.manufacturer.toLowerCase().includes(q) ||
+             p.description.toLowerCase().includes(q)
+    }
+    return true
+  })
+
+  const registeredCount = devices.length
+  const onlineCount = devices.filter(d =>
+    d.lastHeartbeatAt && Date.now() - new Date(d.lastHeartbeatAt).getTime() < 10 * 60 * 1000
+  ).length
+
+  return (
+    <div className="max-w-4xl space-y-8">
+
+      {/* Overview */}
+      <div>
+        <h2 className="text-base font-semibold text-gray-900 mb-1">Industrial & Device Integrations</h2>
+        <p className="text-sm text-gray-600">
+          Download integration packages for HMIs, SCADA systems, MES platforms, and gateway devices.
+          Connect industrial equipment to Relay using MQTT, OPC UA, Modbus, Node-RED, or platform-specific modules.
+        </p>
+      </div>
+
+      {/* Stats row */}
+      <div className="grid grid-cols-3 gap-4">
+        {[
+          { label: "Available Packages", value: PACKAGES.filter(p => p.status === "available" || p.status === "simulation_tested").length, sub: "ready to install" },
+          { label: "Registered Devices", value: registeredCount, sub: "in your organization" },
+          { label: "Online Now", value: onlineCount, sub: "last seen < 10 min" },
+        ].map(s => (
+          <div key={s.label} className="bg-white border border-gray-200 rounded-xl p-4">
+            <div className="text-2xl font-bold text-gray-900">{s.value}</div>
+            <div className="text-sm font-medium text-gray-700 mt-0.5">{s.label}</div>
+            <div className="text-xs text-gray-500 mt-0.5">{s.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Package catalog */}
+      <div>
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-sm font-semibold text-gray-900">Integration Packages</h3>
+          <a
+            href="/settings/external-devices"
+            className="text-xs text-blue-600 hover:underline flex items-center gap-1"
+          >
+            Manage Devices <ExternalLink className="w-3 h-3" />
+          </a>
+        </div>
+
+        {/* Filters */}
+        <div className="flex gap-2 flex-wrap mb-4">
+          <input
+            type="text"
+            placeholder="Search platforms, manufacturers…"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            className="flex-1 min-w-48 text-sm border border-gray-200 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          />
+          <div className="flex gap-1 flex-wrap">
+            {CATEGORIES.map(cat => (
+              <button
+                key={cat}
+                onClick={() => setCategory(cat)}
+                className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
+                  category === cat
+                    ? "bg-blue-600 text-white border-blue-600"
+                    : "border-gray-200 text-gray-600 hover:bg-gray-50"
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Status legend */}
+        <div className="flex gap-3 flex-wrap mb-4 text-xs text-gray-500">
+          {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
+            <span key={key} className="flex items-center gap-1">
+              <cfg.Icon className="w-3 h-3" />
+              {cfg.label}
+            </span>
+          ))}
+        </div>
+
+        <div className="space-y-2">
+          {filtered.map(pkg => <PackageCard key={pkg.id} pkg={pkg} />)}
+          {filtered.length === 0 && (
+            <div className="text-center py-10 text-sm text-gray-500">No packages match your search.</div>
+          )}
+        </div>
+      </div>
+
+      {/* Registered devices */}
+      {devices.length > 0 && (
+        <div>
+          <h3 className="text-sm font-semibold text-gray-900 mb-3">Registered Devices</h3>
+          <div className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100">
+            {devices.map(d => <DeviceLifecycleRow key={d.id} device={d} />)}
+          </div>
+        </div>
+      )}
+
+      {/* Notice */}
+      <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
+        <div className="flex gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <div>
+            <strong>Important:</strong> Industrial reporting via Relay is for issue tracking and operational visibility only.
+            It is not an emergency notification system, safety interlock, or replacement for required industrial safety equipment.
+            Packages marked <em>Simulation Tested</em> have been validated against the Relay API but have not been tested on physical hardware.
+            Do not use for safety-critical applications without independent validation.
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

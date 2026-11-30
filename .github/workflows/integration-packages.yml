@@ -1,0 +1,232 @@
+name: Build Integration Packages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/integrations/**"
+      - "packages/edge-gateway/**"
+      - "packages/node-red-relay/**"
+      - ".github/workflows/integration-packages.yml"
+  workflow_dispatch:
+    inputs:
+      publish_channel:
+        description: "Release channel"
+        required: false
+        default: "beta"
+        type: choice
+        options: [beta, stable]
+
+permissions:
+  contents: write  # needed to create GitHub Releases
+
+jobs:
+  # ── WinCC Unified Custom Web Control ─────────────────────────────────────
+  wincc-unified-cwc:
+    name: WinCC Unified CWC
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/integrations/wincc-unified
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ZIP package
+        run: bash build.sh
+
+      - name: Compute checksums
+        run: |
+          sha256sum dist/*.zip > dist/checksums.sha256
+          cat dist/checksums.sha256
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wincc-unified-cwc
+          path: packages/integrations/wincc-unified/dist/
+          retention-days: 90
+
+      - name: Create GitHub Release (beta)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep '"version"' src/manifest.json | head -1 | sed 's/.*"\([0-9.]*\)".*/\1/')
+          CHANNEL="${{ github.event.inputs.publish_channel || 'beta' }}"
+          TAG="pkg-wincc-unified-cwc-v${VERSION}-${CHANNEL}"
+          TITLE="Relay WinCC Unified CWC v${VERSION} (${CHANNEL})"
+
+          # Create or update release
+          gh release create "$TAG" dist/*.zip dist/checksums.sha256 \
+            --title "$TITLE" \
+            --notes "Relay Report Custom Web Control for Siemens WinCC Unified V17+.
+
+## Installation
+1. Download \`relay-wincc-unified-cwc-${VERSION}.zip\`
+2. In TIA Portal: Options → Custom Web Controls → Install
+3. The RelayReport control appears in the toolbox
+
+## Validation Status
+- Simulation tested: control logic and API integration verified in browser
+- Physical hardware validation pending: WinCC Unified V17+ runtime testing on a physical panel PC has not been performed
+
+## Integrity
+\`\`\`
+$(cat dist/checksums.sha256)
+\`\`\`" \
+            --prerelease="${CHANNEL}" 2>/dev/null || \
+          gh release upload "$TAG" dist/*.zip dist/checksums.sha256 --clobber
+        working-directory: packages/integrations/wincc-unified
+
+  # ── Tulip Connector Configuration ────────────────────────────────────────
+  tulip-connector:
+    name: Tulip Connector
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/integrations/tulip-connector
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package connector JSON
+        run: |
+          mkdir -p dist
+          VERSION=$(python3 -c "import json,sys; d=json.load(open('../wincc-unified/src/manifest.json')); print(d['version'])" 2>/dev/null || echo "1.0.0")
+          cp relay-connector.json "dist/relay-tulip-connector-${VERSION}.json"
+          sha256sum dist/*.json > dist/checksums.sha256
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tulip-connector
+          path: packages/integrations/tulip-connector/dist/
+          retention-days: 90
+
+  # ── Edge Gateway ──────────────────────────────────────────────────────────
+  edge-gateway:
+    name: Edge Gateway
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/edge-gateway
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: packages/edge-gateway/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build TypeScript
+        run: npm run build
+
+      - name: Run tests
+        run: npm test --if-present
+
+      - name: Create release archive
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p dist
+          tar -czf "dist/relay-edge-gateway-${VERSION}.tar.gz" \
+            dist/ package.json README.md config-examples/ Dockerfile .dockerignore \
+            --exclude=dist/*.tar.gz 2>/dev/null || \
+          tar -czf "dist/relay-edge-gateway-${VERSION}.tar.gz" \
+            package.json README.md config-examples/ Dockerfile .dockerignore
+          sha256sum dist/*.tar.gz > dist/checksums.sha256
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: edge-gateway
+          path: packages/edge-gateway/dist/
+          retention-days: 90
+
+  # ── Node-RED Package ──────────────────────────────────────────────────────
+  node-red-relay:
+    name: Node-RED Package
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/node-red-relay
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test --if-present
+
+      - name: Pack npm package
+        run: |
+          mkdir -p dist
+          npm pack --pack-destination dist/
+          sha256sum dist/*.tgz > dist/checksums.sha256
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-red-relay
+          path: packages/node-red-relay/dist/
+          retention-days: 90
+
+  # ── Integration test: API smoke test ─────────────────────────────────────
+  smoke-test:
+    name: API Smoke Test
+    runs-on: ubuntu-latest
+    needs: [edge-gateway, node-red-relay]
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run API smoke tests (unauthenticated paths only)
+        run: |
+          # These tests do NOT require a device token — they verify public error handling
+          API_URL="https://app.getrelay.software"
+
+          echo "=== Smoke Test: Missing token → 401 ==="
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+            -X POST "${API_URL}/api/ext/v1/report" \
+            -H "Content-Type: application/json" \
+            -d '{"title":"CI test"}')
+          [ "$STATUS" = "401" ] || { echo "FAIL: expected 401, got $STATUS"; exit 1; }
+          echo "PASS"
+
+          echo "=== Smoke Test: Health endpoint → 200 ==="
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${API_URL}/api/health")
+          [ "$STATUS" = "200" ] || { echo "FAIL: expected 200, got $STATUS"; exit 1; }
+          echo "PASS"
+
+          echo "All smoke tests passed."
+
+  # ── Publish summary ───────────────────────────────────────────────────────
+  publish-summary:
+    name: Publish Summary
+    runs-on: ubuntu-latest
+    needs: [wincc-unified-cwc, tulip-connector, edge-gateway, node-red-relay]
+    if: always()
+
+    steps:
+      - name: Summary
+        run: |
+          echo "## Integration Package Build Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Package | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| WinCC Unified CWC | ${{ needs.wincc-unified-cwc.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Tulip Connector | ${{ needs.tulip-connector.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Edge Gateway | ${{ needs.edge-gateway.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Node-RED Package | ${{ needs.node-red-relay.result }} |" >> $GITHUB_STEP_SUMMARY

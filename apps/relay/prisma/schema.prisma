@@ -4205,7 +4205,7 @@ model ExternalDevice {
   organizationId      String
   name                String
   description         String?
-  // "BUTTON" | "ANDON" | "GATEWAY" | "MES" | "TIME_CLOCK" | "OTHER"
+  // "BUTTON" | "ANDON" | "GATEWAY" | "MES" | "TIME_CLOCK" | "WINCC_CWC" | "IGNITION" | "TULIP" | "NODE_RED" | "OTHER"
   deviceType          String   @default("OTHER")
   locationId          String?
   departmentId        String?
@@ -4222,6 +4222,16 @@ model ExternalDevice {
   // Per-device rate limiting (requests per minute)
   rateLimitPerMinute  Int      @default(60)
 
+  // Device lifecycle and version tracking
+  manufacturer        String?  // e.g. "Siemens", "Rockwell", "Generic"
+  model               String?  // e.g. "TP1900 Comfort", "PanelView 5510"
+  integrationPackage  String?  // e.g. "wincc-unified-cwc", "ignition-module", "edge-gateway", "node-red"
+  softwareVersion     String?  // installed integration package version, e.g. "1.0.0"
+  lastHeartbeatAt     DateTime? // last successful API contact
+  lastIpAddress       String?  // last seen IP address (from successful request)
+  firmwareVersion     String?  // device firmware/OS version (self-reported)
+  capabilities        Json     @default("[]") // JSON array of capability strings reported by device
+
   isActive            Boolean  @default(true)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -4233,6 +4243,7 @@ model ExternalDevice {
   events              ExternalDeviceEvent[]
 
   @@index([organizationId, isActive])
+  @@index([organizationId, lastHeartbeatAt])
 }
 
 // Append-only log of events submitted by external devices.

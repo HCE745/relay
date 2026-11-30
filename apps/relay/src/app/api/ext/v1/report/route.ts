@@ -292,5 +292,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Failed to create issue" }, { status: 500 })
   }
 
+  // Update heartbeat and last IP address (fire-and-forget — don't block response)
+  prisma.externalDevice.update({
+    where: { id: device.id },
+    data:  { lastHeartbeatAt: new Date(), lastIpAddress: ip },
+  }).catch(() => undefined)
+
   return NextResponse.json({ ok: true, issueId: issue.id }, { status: 201 })
 }

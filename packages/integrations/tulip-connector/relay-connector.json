@@ -1,0 +1,101 @@
+{
+  "name": "Relay",
+  "version": "1.0.0",
+  "description": "Report issues and request assistance from Tulip apps directly to Relay Cloud.",
+  "category": "Quality & Issue Tracking",
+  "authentication": {
+    "type": "header",
+    "headerName": "Authorization",
+    "headerValuePrefix": "Bearer "
+  },
+  "baseUrl": "https://app.getrelay.software/api/ext/v1",
+  "functions": [
+    {
+      "name": "reportIssue",
+      "description": "Report an issue, equipment fault, or assistance request to Relay.",
+      "method": "POST",
+      "path": "/report",
+      "requestHeaders": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "{{input.idempotencyKey}}"
+      },
+      "requestBody": {
+        "title":        "{{input.title}}",
+        "category":     "{{input.category}}",
+        "priority":     "{{input.priority}}",
+        "description":  "{{input.description}}",
+        "stationId":    "{{input.stationId}}",
+        "locationId":   "{{input.locationId}}",
+        "departmentId": "{{input.departmentId}}"
+      },
+      "inputs": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Issue title — brief description of the problem"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "default": "GENERAL",
+          "description": "Issue category: EQUIPMENT_BREAKDOWN, MAINTENANCE, SAFETY, GENERAL, SUPPLY_SHORTAGE, INJURY, FACILITY, VEHICLE, EMPLOYEE",
+          "enum": ["GENERAL","EQUIPMENT_BREAKDOWN","MAINTENANCE","SAFETY","SUPPLY_SHORTAGE","INJURY","FACILITY","VEHICLE","EMPLOYEE"]
+        },
+        {
+          "name": "priority",
+          "type": "string",
+          "required": false,
+          "default": "MEDIUM",
+          "description": "Issue priority",
+          "enum": ["LOW","MEDIUM","HIGH","CRITICAL"]
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": "Additional details about the issue"
+        },
+        {
+          "name": "stationId",
+          "type": "string",
+          "required": false,
+          "description": "Workstation or machine identifier"
+        },
+        {
+          "name": "locationId",
+          "type": "string",
+          "required": false,
+          "description": "Relay location ID"
+        },
+        {
+          "name": "departmentId",
+          "type": "string",
+          "required": false,
+          "description": "Relay department ID"
+        },
+        {
+          "name": "idempotencyKey",
+          "type": "string",
+          "required": false,
+          "description": "Unique key to prevent duplicate submissions (auto-generated from Tulip record ID if not provided)"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "issueId",
+          "type": "string",
+          "path": "issueId",
+          "description": "Relay issue ID of the created or existing issue"
+        },
+        {
+          "name": "duplicate",
+          "type": "boolean",
+          "path": "duplicate",
+          "description": "True if this was a duplicate submission and the existing issue was returned"
+        }
+      ]
+    }
+  ]
+}

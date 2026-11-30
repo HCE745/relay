@@ -24,13 +24,26 @@ import { createHmac } from "crypto"
 // server-only throws in non-Next environments; stub it out so credential-hmac loads
 vi.mock("server-only", () => ({}))
 
-// ── Real Prisma client targeting local test DB ────────────────────────────
-const TEST_DB_URL =
-  process.env.DATABASE_URL ?? "postgresql://relay_tester:relay_test_local_only@localhost:5432/relay_stage2"
+// ── Skip gracefully when DATABASE_URL is not set ──────────────────────────
+// These tests require a real PostgreSQL database.
+// Run with: DATABASE_URL=... CREDENTIAL_HMAC_SECRET=... npx vitest run ...
+const TEST_DB_URL = process.env.DATABASE_URL ?? ""
+const HAS_DB = Boolean(TEST_DB_URL)
 
-const testPrisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: TEST_DB_URL, max: 2 }),
-})
+// Provide the route handler with our test-DB prisma client.
+// vi.mock is hoisted, so use a getter that reads prismaProxy.client which is
+// populated after testPrisma is constructed below.
+const prismaProxy = vi.hoisted(() => ({ client: null as PrismaClient | null }))
+vi.mock("@/lib/prisma", () => ({ get prisma() { return prismaProxy.client } }))
+
+// Construct the test-only Prisma client targeting the local test database.
+// Guard construction because PrismaPg throws when connectionString is empty.
+const testPrisma = HAS_DB
+  ? new PrismaClient({ adapter: new PrismaPg({ connectionString: TEST_DB_URL, max: 2 }) })
+  : (null as unknown as InstanceType<typeof PrismaClient>)
+
+// Point the proxy at the constructed client
+if (HAS_DB) prismaProxy.client = testPrisma
 
 // ── HMAC helpers (must match src/lib/credential-hmac.ts) ─────────────────
 const HMAC_SECRET = process.env.CREDENTIAL_HMAC_SECRET ?? "test-hmac-secret-32chars-xxxxxxx"
@@ -136,6 +149,7 @@ function makeReq(token: string, body: Record<string, unknown>, idempotencyKey: s
 // ── Tests ──────────────────────────────────────────────────────────────────
 
 beforeAll(async () => {
+  if (!HAS_DB) return
   await testPrisma.$connect()
   await cleanupTestData()
   await upsertTestOrg()
@@ -145,11 +159,12 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
+  if (!HAS_DB) return
   await cleanupTestData()
   await testPrisma.$disconnect()
 })
 
-describe("concurrent idempotency — real DB", () => {
+describe.skipIf(!HAS_DB)("concurrent idempotency — real DB", () => {
   it("produces exactly one issue and one event when two requests race with the same key", async () => {
     const ikey = `itest-concurrent-${Date.now()}`
     const payload = { title: "Concurrent Test Issue", category: "GENERAL" }
@@ -198,7 +213,7 @@ describe("concurrent idempotency — real DB", () => {
   })
 })
 
-describe("revoked device — real DB", () => {
+describe.skipIf(!HAS_DB)("revoked device — real DB", () => {
   it("rejects credentials after revocation with 403", async () => {
     // Confirm device is active before revoking
     const before = await testPrisma.externalDevice.findUnique({ where: { id: TEST_DEVICE2_ID } })

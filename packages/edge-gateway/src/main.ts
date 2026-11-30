@@ -101,11 +101,20 @@ async function main() {
   // Start status/webhook HTTP server
   statusServer.listen(config.port)
 
+  // Send initial heartbeat, then every 5 minutes
+  relayClient.heartbeat().catch(() => undefined)
+  const heartbeatTimer = setInterval(
+    () => relayClient.heartbeat().catch(() => undefined),
+    5 * 60 * 1000,
+  )
+  heartbeatTimer.unref()
+
   log.info("Relay Edge Gateway running. Send SIGTERM or SIGINT to stop.")
 
   // Graceful shutdown
   const shutdown = async () => {
     log.info("Shutting down...")
+    clearInterval(heartbeatTimer)
     statusServer.close()
     await relayClient.drainQueue()
     relayClient.close()

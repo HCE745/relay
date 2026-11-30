@@ -134,6 +134,30 @@ export class RelayClient {
     }
   }
 
+  async heartbeat(softwareVersion?: string): Promise<boolean> {
+    try {
+      const res = await this.http.post("/api/ext/v1/heartbeat", {
+        integrationPackage: "EDGE_GATEWAY",
+        softwareVersion: softwareVersion ?? "1.0.0",
+      })
+      if (res.data?.updateAvailable) {
+        log.info(`Update available: ${res.data.latestVersion} (installed: ${res.data.softwareVersion})`)
+      }
+      log.debug(`Heartbeat sent — device: ${res.data?.name ?? "unknown"}`)
+      return true
+    } catch (err) {
+      if (axios.isAxiosError(err)) {
+        const status = err.response?.status
+        if (status === 401 || status === 403) {
+          log.error(`Heartbeat auth failed (${status}). Check RELAY_DEVICE_TOKEN.`)
+          return false
+        }
+      }
+      log.warn(`Heartbeat failed: ${err instanceof Error ? err.message : String(err)}`)
+      return false
+    }
+  }
+
   status() {
     return {
       queueSize: this.queue.size(),

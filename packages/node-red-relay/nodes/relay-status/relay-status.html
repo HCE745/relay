@@ -8,7 +8,8 @@
       interval: { value: "60", validate: RED.validators.number() },
     },
     inputs: 1,
-    outputs: 1,
+    outputs: 2,
+    outputLabels: ["status (online)", "error (offline / auth)"],
     icon: "relay-icon.svg",
     paletteLabel: "relay status",
     label: function () {
@@ -31,16 +32,45 @@
     <input type="number" id="node-input-interval" min="10" max="3600" />
   </div>
   <div class="form-tips">
-    Polls Relay for open issues on the configured interval. Send any message to trigger an immediate poll.
-    <br/><i>Note: Issue read API is not yet available; this node currently returns stub data.</i>
+    Sends a heartbeat to Relay on the configured interval and outputs the device status.
+    Output 1: device online (ok: true). Output 2: device offline or auth error.
+    Send any message to trigger an immediate heartbeat.
   </div>
 </script>
 
 <script type="text/html" data-help-name="relay-status">
-  <p>Polls <a href="https://app.getrelay.software">Relay</a> for open issues.</p>
+  <p>Sends a heartbeat to <a href="https://app.getrelay.software">Relay</a> and reports device connectivity status.</p>
   <h3>Outputs</h3>
-  <dl class="message-properties">
-    <dt>payload <span class="property-type">object</span></dt>
-    <dd>Issue list from Relay (stubbed until Issues read API is available)</dd>
-  </dl>
+  <ol class="node-ports">
+    <li>Online
+      <dl class="message-properties">
+        <dt>payload.ok <span class="property-type">boolean</span></dt>
+        <dd>true when the heartbeat succeeded</dd>
+        <dt>payload.online <span class="property-type">boolean</span></dt>
+        <dd>true</dd>
+        <dt>payload.deviceId <span class="property-type">string</span></dt>
+        <dd>Device ID registered in Relay</dd>
+        <dt>payload.name <span class="property-type">string</span></dt>
+        <dd>Device name</dd>
+        <dt>payload.softwareVersion <span class="property-type">string</span></dt>
+        <dd>Installed integration package version</dd>
+        <dt>payload.latestVersion <span class="property-type">string</span></dt>
+        <dd>Latest available version</dd>
+        <dt>payload.updateAvailable <span class="property-type">boolean</span></dt>
+        <dd>true when a newer version is available</dd>
+      </dl>
+    </li>
+    <li>Error
+      <dl class="message-properties">
+        <dt>payload.ok <span class="property-type">boolean</span></dt>
+        <dd>false</dd>
+        <dt>payload.online <span class="property-type">boolean</span></dt>
+        <dd>false</dd>
+        <dt>payload.error <span class="property-type">string</span></dt>
+        <dd>Error message</dd>
+        <dt>payload.status <span class="property-type">number</span></dt>
+        <dd>HTTP status code if applicable (401, 403, 5xx)</dd>
+      </dl>
+    </li>
+  </ol>
 </script>

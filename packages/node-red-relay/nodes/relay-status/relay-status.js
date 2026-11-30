@@ -14,20 +14,65 @@ module.exports = function (RED) {
 
     node.status({ fill: "grey", shape: "dot", text: "idle" })
 
-    // TODO: When Relay adds a read API for issue listing, replace this stub
-    // with a real call: node.relayConfig.makeRequest("/api/ext/v1/issues", {})
     const fetchStatus = () => {
       node.status({ fill: "yellow", shape: "dot", text: "polling" })
 
-      // Stub: returns mock data until the Issues read API is available
-      const mockIssues = {
-        note: "Issue read API not yet available. This node will return live data when implemented.",
-        issues: [],
-        polledAt: new Date().toISOString(),
+      const axios = require("axios")
+      const headers = {
+        Authorization: `Bearer ${node.relayConfig.deviceToken}`,
+        "Content-Type": "application/json",
+        "User-Agent": "node-red-contrib-relay/1.0.0",
+      }
+      const body = {
+        integrationPackage: "NODE_RED",
+        softwareVersion: require("../../package.json").version,
       }
 
-      node.send({ payload: mockIssues, topic: "relay/status" })
-      node.status({ fill: "green", shape: "dot", text: "ok" })
+      axios
+        .post(`${node.relayConfig.apiUrl}/api/ext/v1/heartbeat`, body, {
+          headers,
+          timeout: 10000,
+        })
+        .then((res) => {
+          const data = res.data
+          const updateText = data.updateAvailable
+            ? ` (update: ${data.latestVersion})`
+            : ""
+          node.status({
+            fill: "green",
+            shape: "dot",
+            text: `online${updateText}`,
+          })
+          node.send({
+            payload: data,
+            topic: "relay/status",
+          })
+        })
+        .catch((err) => {
+          const status = err.response?.status
+          const isOffline = !err.response
+          if (status === 401 || status === 403) {
+            node.status({ fill: "red", shape: "ring", text: `auth error (${status})` })
+            node.error(`Relay auth error: ${err.message}`)
+          } else if (isOffline) {
+            node.status({ fill: "red", shape: "ring", text: "offline" })
+          } else {
+            node.status({ fill: "yellow", shape: "ring", text: `error (${status ?? "?"})` })
+          }
+          node.send([
+            null,
+            {
+              payload: {
+                ok: false,
+                online: false,
+                error: err.message,
+                status,
+                polledAt: new Date().toISOString(),
+              },
+              topic: "relay/status/error",
+            },
+          ])
+        })
     }
 
     fetchStatus()

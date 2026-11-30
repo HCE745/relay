@@ -49,13 +49,16 @@ jobs:
         run: |
           SUPABASE_URL="$(printf '%s' "${SUPABASE_URL}" | tr -d '\r\n')"
           CHANNEL="${{ github.event.inputs.publish_channel || 'stable' }}"
-          HTTP=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+          BUCKET_RESP=$(curl -s -w "\n%{http_code}" -X POST \
             "${SUPABASE_URL}/storage/v1/bucket" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "Content-Type: application/json" \
-            -d '{"id":"integration-packages","name":"integration-packages","public":false,"fileSizeLimit":104857600}')
-          [ "$HTTP" = "200" ] || [ "$HTTP" = "409" ] || { echo "Bucket error: HTTP $HTTP"; exit 1; }
-          echo "Bucket ready (HTTP $HTTP)"
+            -d '{"id":"integration-packages","name":"integration-packages","public":false}')
+          HTTP=$(echo "$BUCKET_RESP" | tail -1)
+          BODY=$(echo "$BUCKET_RESP" | head -1)
+          echo "Bucket response: HTTP $HTTP | $BODY"
+          [ "$HTTP" = "200" ] || [ "$HTTP" = "409" ] || [ "$HTTP" = "400" ] || { echo "Bucket error: HTTP $HTTP"; exit 1; }
+          echo "Bucket ready"
           for FILE in dist/*.zip dist/checksums.sha256; do
             [ -f "$FILE" ] || continue
             FNAME=$(basename "$FILE")

@@ -25,6 +25,7 @@ vi.mock("@/lib/prisma", () => ({
     department:          { findFirst: vi.fn() },
     user:                { findFirst: vi.fn() },
     issue:               { create: vi.fn() },
+    $transaction:        vi.fn(),
   },
 }))
 
@@ -55,6 +56,7 @@ const mockLocFF      = vi.mocked(prisma.location.findFirst)
 const mockDeptFF     = vi.mocked(prisma.department.findFirst)
 const mockUserFF     = vi.mocked(prisma.user.findFirst)
 const mockIssueC     = vi.mocked(prisma.issue.create)
+const mockTx         = vi.mocked(prisma.$transaction)
 const mockCompare    = vi.mocked(compare)
 
 import { POST as reportPost } from "@/app/api/ext/v1/report/route"
@@ -93,7 +95,18 @@ function adminSession() {
   return { userId: ADMIN_ID, organizationId: ORG_ID, role: "ADMIN", name: "Admin" }
 }
 
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => {
+  vi.clearAllMocks()
+  // Default $transaction implementation: execute the callback with a tx proxy that
+  // delegates to the same mocked methods used by the rest of the test suite.
+  mockTx.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => {
+    const tx = {
+      issue:               { create: mockIssueC },
+      externalDeviceEvent: { create: mockEventC },
+    }
+    return callback(tx)
+  })
+})
 
 // ─── External Device Reporting API ───────────────────────────────────────────
 
@@ -339,11 +352,16 @@ describe("POST /api/ext/v1/report", () => {
   it("returns 200+duplicate (not 500) when concurrent request causes P2002 on event create", async () => {
     mockDeviceFU.mockResolvedValue(activeDevice() as never)
     mockCompare.mockResolvedValue(true as never)
-    mockEventFU.mockResolvedValue(null) // initial check: no existing event
+    // First call: initial idempotency check — no event yet
+    // Second call (in catch): re-fetch to get winner's issue ID
+    mockEventFU
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "evt-winner", createdIssueId: "issue-winner" } as never)
     mockEventCount.mockResolvedValue(0)
     mockUserFF.mockResolvedValue({ id: ADMIN_ID } as never)
     mockIssueC.mockResolvedValue({ id: "issue-concurrent" } as never)
-    // Simulate concurrent duplicate: event create throws P2002
+    // Simulate concurrent duplicate: event create throws P2002 inside the transaction,
+    // which rolls back the whole transaction (including issue.create).
     const p2002 = Object.assign(new Error("Unique constraint failed on the fields: (`deviceId`,`idempotencyKey`)"), {
       code: "P2002",
     })
@@ -356,7 +374,8 @@ describe("POST /api/ext/v1/report", () => {
     const body = await res.json()
     expect(res.status).toBe(200)
     expect(body.duplicate).toBe(true)
-    expect(body.issueId).toBe("issue-concurrent")
+    // issueId comes from the winning event's createdIssueId (re-fetched), not the rolled-back issue
+    expect(body.issueId).toBe("issue-winner")
   })
 
   it("accepts token via Idempotency-Key header", async () => {

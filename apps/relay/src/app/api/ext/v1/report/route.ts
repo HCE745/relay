@@ -230,58 +230,66 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Organization configuration error" }, { status: 500 })
   }
 
-  // ── Create issue ──────────────────────────────────────────────────────────
-  let issue: { id: string } | null = null
+  // ── Create issue + audit event atomically ────────────────────────────────
+  // Both writes happen in a single transaction. If externalDeviceEvent.create
+  // throws P2002 (concurrent request with the same idempotency key), the
+  // entire transaction rolls back — including issue.create — so no orphan
+  // issue is left in the database. The outer catch re-fetches the winning
+  // event to return the correct issue ID.
+  let issue: { id: string }
   try {
-    issue = await prisma.issue.create({
-      data: {
-        title,
-        description:      body.description?.trim() ?? null,
-        status:           "OPEN",
-        priority,
-        category,
-        organizationId:   device.organizationId,
-        locationId:       locationId ?? null,
-        departmentId:     departmentId ?? null,
-        reportedById:     reporter.id,
-        externalDeviceId: device.id,
-      },
+    issue = await prisma.$transaction(async (tx) => {
+      const newIssue = await tx.issue.create({
+        data: {
+          title,
+          description:      body.description?.trim() ?? null,
+          status:           "OPEN",
+          priority,
+          category,
+          organizationId:   device.organizationId,
+          locationId:       locationId ?? null,
+          departmentId:     departmentId ?? null,
+          reportedById:     reporter.id,
+          externalDeviceId: device.id,
+        },
+      })
+      await tx.externalDeviceEvent.create({
+        data: {
+          deviceId:        device.id,
+          organizationId:  device.organizationId,
+          idempotencyKey,
+          payload:         body as object,
+          createdIssueId:  newIssue.id,
+          outcome:         "SUCCESS",
+          ipAddress:       ip,
+        },
+      })
+      return newIssue
     })
   } catch (err) {
+    if (isUniqueViolation(err)) {
+      // The winning concurrent request already committed both issue and event.
+      // Re-fetch to return the correct issue ID (our transaction was rolled back).
+      const existing = await prisma.externalDeviceEvent.findUnique({
+        where: { deviceId_idempotencyKey: { deviceId: device.id, idempotencyKey } },
+      })
+      return NextResponse.json(
+        { ok: true, issueId: existing?.createdIssueId ?? null, duplicate: true },
+        { status: 200 },
+      )
+    }
     await prisma.externalDeviceEvent.create({
       data: {
         deviceId:        device.id,
         organizationId:  device.organizationId,
-        idempotencyKey,
+        idempotencyKey:  `${idempotencyKey}-err-${Date.now()}`,
         payload:         body as object,
         outcome:         "ERROR",
         errorMessage:    String(err),
         ipAddress:       ip,
       },
-    })
+    }).catch(() => undefined)
     return NextResponse.json({ error: "Failed to create issue" }, { status: 500 })
-  }
-
-  // ── Audit log ─────────────────────────────────────────────────────────────
-  // Catch P2002: a concurrent request with the same idempotency key may have
-  // already written a SUCCESS event. Treat this as a duplicate response.
-  try {
-    await prisma.externalDeviceEvent.create({
-      data: {
-        deviceId:        device.id,
-        organizationId:  device.organizationId,
-        idempotencyKey,
-        payload:         body as object,
-        createdIssueId:  issue.id,
-        outcome:         "SUCCESS",
-        ipAddress:       ip,
-      },
-    })
-  } catch (err) {
-    if (isUniqueViolation(err)) {
-      return NextResponse.json({ ok: true, issueId: issue.id, duplicate: true }, { status: 200 })
-    }
-    throw err
   }
 
   return NextResponse.json({ ok: true, issueId: issue.id }, { status: 201 })

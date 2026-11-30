@@ -235,6 +235,9 @@ model Organization {
   registeredDevices       RegisteredDevice[]
   singleCodeLookups       SingleCodeLookup[]
   stagedCredentials       StagedCredential[]
+
+  // ── Industrial / External Devices ─────────────────────────────────────────
+  externalDevices         ExternalDevice[]
 }
 
 model CustomView {
@@ -430,6 +433,7 @@ model Location {
   customerSurveyResponses CustomerSurveyResponse[]
   slug                    String?  // URL-safe identifier for public feedback links; unique per org scope via DB index
   registeredDevices       RegisteredDevice[]
+  externalDevices         ExternalDevice[]
 }
 
 model Department {
@@ -451,6 +455,7 @@ model Department {
   sops         SOP[]
   qrCodes      QrCode[]
   registeredDevices RegisteredDevice[]
+  externalDevices   ExternalDevice[]
 }
 
 model Asset {
@@ -555,6 +560,7 @@ model Issue {
   isSharedFacilityIssue Boolean  @default(false)
   sourceOrgId           String?  // originating org ID (if routed to us from another org)
   sourceOrgName         String?  // denormalized for display
+  externalDeviceId      String?  // set when issue was submitted via ExternalDevice API
   createdAt             DateTime @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -4080,6 +4086,10 @@ model RegisteredDevice {
   disableInactivityTimeout  Boolean       @default(false)
   disableMaxSessionDuration Boolean       @default(false)
 
+  // Scanner prefix/suffix for keyboard-wedge RFID/barcode readers on this device
+  scannerPrefix             String?
+  scannerSuffix             String?
+
   // Device token (HttpOnly cookie) — stored as HMAC index + bcrypt hash, never plaintext
   deviceTokenIndex          String        @unique
   deviceTokenHash           String
@@ -4183,4 +4193,66 @@ model StagedCredential {
   @@index([expiresAt])
   @@index([invitationId])
   @@index([organizationId])
+}
+
+// ── Industrial / External Device Models (Migration 0077) ──────────────────────
+
+// External devices (Andon buttons, gateway boxes, MES adapters, time clocks, etc.)
+// that submit issue reports via the /api/ext/v1/report API using a bearer token.
+// Unlike RegisteredDevice (kiosk login), ExternalDevice is for non-human reporters.
+model ExternalDevice {
+  id                  String   @id @default(cuid())
+  organizationId      String
+  name                String
+  description         String?
+  // "BUTTON" | "ANDON" | "GATEWAY" | "MES" | "TIME_CLOCK" | "OTHER"
+  deviceType          String   @default("OTHER")
+  locationId          String?
+  departmentId        String?
+  stationId           String?  // free-text station identifier
+
+  // Bearer token stored as HMAC index + bcrypt hash, never plaintext
+  tokenIndex          String   @unique
+  tokenHash           String
+
+  // JSON array of permitted issue categories, e.g. ["EQUIPMENT_BREAKDOWN","SAFETY"]
+  // Empty array = all categories permitted
+  permittedCategories Json     @default("[]")
+
+  // Per-device rate limiting (requests per minute)
+  rateLimitPerMinute  Int      @default(60)
+
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  revokedAt           DateTime?
+
+  organization        Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location            Location?             @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  department          Department?           @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  events              ExternalDeviceEvent[]
+
+  @@index([organizationId, isActive])
+}
+
+// Append-only log of events submitted by external devices.
+// idempotencyKey uniqueness per device provides replay protection.
+model ExternalDeviceEvent {
+  id              String   @id @default(cuid())
+  deviceId        String
+  organizationId  String
+  idempotencyKey  String
+  payload         Json
+  createdIssueId  String?
+  // "SUCCESS" | "DUPLICATE" | "ERROR" | "RATE_LIMITED" | "UNAUTHORIZED"
+  outcome         String
+  errorMessage    String?
+  ipAddress       String?
+  createdAt       DateTime @default(now())
+
+  device          ExternalDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, idempotencyKey])
+  @@index([deviceId, createdAt])
+  @@index([organizationId, createdAt])
 }

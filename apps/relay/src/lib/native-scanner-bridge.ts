@@ -52,10 +52,14 @@ export async function initNativeScannerBridge(): Promise<void> {
     interface DataWedgePlugin extends ScannerPlugin {
       configureProfile(): Promise<{ ok?: boolean; skipped?: boolean; reason?: string }>
     }
+    interface NfcPlugin extends ScannerPlugin {
+      isAvailable(): Promise<{ available: boolean }>
+    }
 
     const ZebraDataWedge       = registerPlugin<DataWedgePlugin>("ZebraDataWedge")
     const HoneywellScanner     = registerPlugin<ScannerPlugin>("HoneywellScanner")
     const GenericIntentScanner = registerPlugin<ScannerPlugin>("GenericIntentScanner")
+    const NfcScanner           = registerPlugin<NfcPlugin>("NfcScanner")
 
     function handleNativeScan(data: NativeScanEvent) {
       if (!data.value) return
@@ -63,13 +67,16 @@ export async function initNativeScannerBridge(): Promise<void> {
       scannerBus?.emit(event)
     }
 
-    // Register all three plugins; store handles for later cleanup
-    const handles = await Promise.all([
+    // Register all four plugins; store handles for later cleanup
+    const handles = await Promise.allSettled([
       ZebraDataWedge.addListener("scan", handleNativeScan),
       HoneywellScanner.addListener("scan", handleNativeScan),
       GenericIntentScanner.addListener("scan", handleNativeScan),
+      NfcScanner.addListener("scan", handleNativeScan),
     ])
     listenerHandles = handles
+      .filter((r): r is PromiseFulfilledResult<ListenerHandle> => r.status === "fulfilled")
+      .map(r => r.value)
 
     initialized = true
   } catch {

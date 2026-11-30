@@ -32,6 +32,8 @@ export async function GET(_req: NextRequest) {
       organizationId: true,
       loginMode: true,
       isActive: true,
+      scannerPrefix: true,
+      scannerSuffix: true,
       organization: { select: { slug: true } },
     },
   })
@@ -41,10 +43,12 @@ export async function GET(_req: NextRequest) {
   }
 
   return NextResponse.json({
-    isRegistered:   true,
-    loginMode:      device.loginMode,
-    organizationId: device.organizationId,
+    isRegistered:     true,
+    loginMode:        device.loginMode,
+    organizationId:   device.organizationId,
     organizationSlug: device.organization.slug,
-    kioskPath:      "/kiosk/login",
+    kioskPath:        "/kiosk/login",
+    scannerPrefix:    device.scannerPrefix ?? null,
+    scannerSuffix:    device.scannerSuffix ?? null,
   })
 }

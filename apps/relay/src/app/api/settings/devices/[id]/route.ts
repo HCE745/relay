@@ -35,6 +35,7 @@ export async function GET(_req: NextRequest, { params }: RouteCtx) {
       stationId: true, loginMode: true, permittedMethods: true,
       inactivityTimeoutSeconds: true, maxSessionDurationSeconds: true,
       disableInactivityTimeout: true, disableMaxSessionDuration: true,
+      scannerPrefix: true, scannerSuffix: true,
       platform: true, deviceInfo: true, isActive: true,
       registeredAt: true, lastSeenAt: true, revokedAt: true, sessionVersion: true,
       location:   { select: { id: true, name: true } },
@@ -72,6 +73,9 @@ export async function PATCH(request: NextRequest, { params }: RouteCtx) {
     maxSessionDurationSeconds?: number | null
     disableInactivityTimeout?:  boolean
     disableMaxSessionDuration?: boolean
+    // Scanner prefix/suffix for keyboard-wedge RFID/barcode readers on this device
+    scannerPrefix?:             string | null
+    scannerSuffix?:             string | null
     // Explicit session invalidation (remote kick)
     invalidateSessions?:        boolean
   }
@@ -104,6 +108,8 @@ export async function PATCH(request: NextRequest, { params }: RouteCtx) {
       ...(body.maxSessionDurationSeconds  !== undefined && { maxSessionDurationSeconds: body.maxSessionDurationSeconds }),
       ...(body.disableInactivityTimeout   !== undefined && { disableInactivityTimeout:  body.disableInactivityTimeout }),
       ...(body.disableMaxSessionDuration  !== undefined && { disableMaxSessionDuration: body.disableMaxSessionDuration }),
+      ...(body.scannerPrefix !== undefined && { scannerPrefix: body.scannerPrefix ?? null }),
+      ...(body.scannerSuffix !== undefined && { scannerSuffix: body.scannerSuffix ?? null }),
     },
   })
 

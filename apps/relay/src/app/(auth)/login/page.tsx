@@ -36,10 +36,24 @@ export default function LoginPage() {
     }
   }, [])
 
-  // Detect registered kiosk devices: redirect to Quick Access login automatically
+  // Detect registered kiosk devices: redirect to Quick Access login automatically.
+  // Also applies per-device scanner prefix/suffix from device settings.
   useEffect(() => {
-    void fetch("/api/auth/device-info").then(r => r.json()).then((info: { isRegistered?: boolean; loginMode?: string; kioskPath?: string; organizationSlug?: string }) => {
-      if (info.isRegistered && info.loginMode === "QUICK_ACCESS") {
+    void fetch("/api/auth/device-info").then(r => r.json()).then((info: {
+      isRegistered?: boolean; loginMode?: string; kioskPath?: string;
+      organizationSlug?: string; scannerPrefix?: string | null; scannerSuffix?: string | null
+    }) => {
+      if (!info.isRegistered) return
+      // Apply per-device scanner config for keyboard-wedge RFID/barcode readers
+      if (info.scannerPrefix !== undefined || info.scannerSuffix !== undefined) {
+        import("@/lib/scanner-bus").then(({ configureScannerBus }) => {
+          configureScannerBus({
+            ...(info.scannerPrefix !== undefined ? { prefix: info.scannerPrefix ?? "" } : {}),
+            ...(info.scannerSuffix !== undefined ? { suffix: info.scannerSuffix ?? "" } : {}),
+          })
+        }).catch(() => undefined)
+      }
+      if (info.loginMode === "QUICK_ACCESS") {
         // Persist org slug for the kiosk page (registered devices auto-resolve, but keep as fallback)
         try { if (info.organizationSlug) sessionStorage.setItem("kiosk-org-slug", info.organizationSlug) } catch { /* noop */ }
         router.replace(info.kioskPath ?? "/kiosk/login")

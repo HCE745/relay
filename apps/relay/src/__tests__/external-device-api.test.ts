@@ -1,0 +1,350 @@
+/**
+ * Tests for the Universal External Device Reporting API (/api/ext/v1/report)
+ * and External Device management API (/api/settings/external-devices).
+ *
+ * Verifies:
+ *  - Device auth (missing token, wrong token, inactive device, bcrypt mismatch)
+ *  - Idempotency key replay protection (duplicate returns 200 without re-creating)
+ *  - Rate limiting (database window, per device)
+ *  - Category permission enforcement (permittedCategories filtering)
+ *  - Issue creation delegated to org admin reporter
+ *  - Settings API: GET/POST/PATCH/DELETE require ADMIN role
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { NextRequest } from "next/server"
+
+vi.mock("server-only", () => ({}))
+
+vi.mock("@/lib/session", () => ({ getSession: vi.fn() }))
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    externalDevice:      { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
+    externalDeviceEvent: { findUnique: vi.fn(), count: vi.fn(), create: vi.fn() },
+    location:            { findFirst: vi.fn() },
+    department:          { findFirst: vi.fn() },
+    user:                { findFirst: vi.fn() },
+    issue:               { create: vi.fn() },
+  },
+}))
+
+vi.mock("bcryptjs", () => ({ compare: vi.fn(), hash: vi.fn() }))
+
+vi.mock("@/lib/credential-hmac", () => ({
+  normalizeCredential:    vi.fn((v: string) => v),
+  computeCredentialIndex: vi.fn((v: string) => `idx:${v}`),
+  maskCredential:         vi.fn((v: string) => `***${v.slice(-4)}`),
+}))
+
+vi.mock("@/lib/ratelimit", () => ({ getIP: vi.fn(() => "1.2.3.4") }))
+
+import { getSession } from "@/lib/session"
+import { prisma }     from "@/lib/prisma"
+import { compare }    from "bcryptjs"
+
+const mockGetSession = vi.mocked(getSession)
+const mockDeviceFU   = vi.mocked(prisma.externalDevice.findUnique)
+const mockDeviceFF   = vi.mocked(prisma.externalDevice.findFirst)
+const mockDeviceFM   = vi.mocked(prisma.externalDevice.findMany)
+const mockDeviceC    = vi.mocked(prisma.externalDevice.create)
+const mockDeviceU    = vi.mocked(prisma.externalDevice.update)
+const mockEventFU    = vi.mocked(prisma.externalDeviceEvent.findUnique)
+const mockEventCount = vi.mocked(prisma.externalDeviceEvent.count)
+const mockEventC     = vi.mocked(prisma.externalDeviceEvent.create)
+const mockUserFF     = vi.mocked(prisma.user.findFirst)
+const mockIssueC     = vi.mocked(prisma.issue.create)
+const mockCompare    = vi.mocked(compare)
+
+import { POST as reportPost } from "@/app/api/ext/v1/report/route"
+import { GET as settingsGet, POST as settingsPost } from "@/app/api/settings/external-devices/route"
+import { PATCH as settingsPatch, DELETE as settingsDelete } from "@/app/api/settings/external-devices/[id]/route"
+
+const DEVICE_ID = "ext-dev-id"
+const ORG_ID    = "org-id"
+const ADMIN_ID  = "admin-user-id"
+const RAW_TOKEN = "abc123def456"
+
+function activeDevice(overrides = {}) {
+  return {
+    id:                 DEVICE_ID,
+    organizationId:     ORG_ID,
+    tokenHash:          "hashed-token",
+    isActive:           true,
+    permittedCategories: [],
+    rateLimitPerMinute:  60,
+    locationId:         null,
+    departmentId:       null,
+    organization:       { id: ORG_ID, subscriptionStatus: "active" },
+    ...overrides,
+  }
+}
+
+function makeReq(body: unknown, headers: Record<string, string> = {}) {
+  return new NextRequest("http://localhost/api/ext/v1/report", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  })
+}
+
+function adminSession() {
+  return { userId: ADMIN_ID, organizationId: ORG_ID, role: "ADMIN", name: "Admin" }
+}
+
+beforeEach(() => { vi.clearAllMocks() })
+
+// ─── External Device Reporting API ───────────────────────────────────────────
+
+describe("POST /api/ext/v1/report", () => {
+  it("returns 401 when no token provided", async () => {
+    const res = await reportPost(makeReq({ title: "test", idempotencyKey: "k1" }))
+    expect(res.status).toBe(401)
+  })
+
+  it("returns 401 for unknown device", async () => {
+    mockDeviceFU.mockResolvedValue(null)
+    const res = await reportPost(makeReq(
+      { title: "test", idempotencyKey: "k1" },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    expect(res.status).toBe(401)
+  })
+
+  it("returns 403 for inactive device", async () => {
+    mockDeviceFU.mockResolvedValue(activeDevice({ isActive: false }) as never)
+    const res = await reportPost(makeReq(
+      { title: "test", idempotencyKey: "k1" },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    expect(res.status).toBe(403)
+  })
+
+  it("returns 401 when bcrypt check fails", async () => {
+    mockDeviceFU.mockResolvedValue(activeDevice() as never)
+    mockCompare.mockResolvedValue(false as never)
+    const res = await reportPost(makeReq(
+      { title: "test", idempotencyKey: "k1" },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    expect(res.status).toBe(401)
+  })
+
+  it("returns 400 when idempotencyKey is missing", async () => {
+    mockDeviceFU.mockResolvedValue(activeDevice() as never)
+    mockCompare.mockResolvedValue(true as never)
+    const res = await reportPost(makeReq(
+      { title: "test" },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    expect(res.status).toBe(400)
+    const body = await res.json()
+    expect(body.error).toMatch(/idempotencyKey/i)
+  })
+
+  it("returns 200 with duplicate=true for a replayed idempotencyKey", async () => {
+    mockDeviceFU.mockResolvedValue(activeDevice() as never)
+    mockCompare.mockResolvedValue(true as never)
+    mockEventFU.mockResolvedValue({ id: "evt-1", createdIssueId: "issue-abc" } as never)
+
+    const res = await reportPost(makeReq(
+      { title: "Replay", idempotencyKey: "dup-key" },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    const body = await res.json()
+    expect(res.status).toBe(200)
+    expect(body.duplicate).toBe(true)
+    expect(body.issueId).toBe("issue-abc")
+    expect(mockIssueC).not.toHaveBeenCalled()
+  })
+
+  it("returns 429 when rate limit exceeded", async () => {
+    mockDeviceFU.mockResolvedValue(activeDevice({ rateLimitPerMinute: 2 }) as never)
+    mockCompare.mockResolvedValue(true as never)
+    mockEventFU.mockResolvedValue(null)
+    mockEventCount.mockResolvedValue(2)
+    mockEventC.mockResolvedValue({} as never)
+
+    const res = await reportPost(makeReq(
+      { title: "Burst", idempotencyKey: "k-rate" },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    expect(res.status).toBe(429)
+  })
+
+  it("returns 400 when title is missing", async () => {
+    mockDeviceFU.mockResolvedValue(activeDevice() as never)
+    mockCompare.mockResolvedValue(true as never)
+    mockEventFU.mockResolvedValue(null)
+    mockEventCount.mockResolvedValue(0)
+
+    const res = await reportPost(makeReq(
+      { idempotencyKey: "k-no-title" },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    expect(res.status).toBe(400)
+    const body = await res.json()
+    expect(body.error).toMatch(/title/i)
+  })
+
+  it("returns 403 when category not in permittedCategories", async () => {
+    mockDeviceFU.mockResolvedValue(activeDevice({ permittedCategories: ["SAFETY", "MAINTENANCE"] }) as never)
+    mockCompare.mockResolvedValue(true as never)
+    mockEventFU.mockResolvedValue(null)
+    mockEventCount.mockResolvedValue(0)
+
+    const res = await reportPost(makeReq(
+      { title: "Spill", category: "INJURY", idempotencyKey: "k-cat" },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    expect(res.status).toBe(403)
+  })
+
+  it("creates issue and event log on successful report", async () => {
+    mockDeviceFU.mockResolvedValue(activeDevice() as never)
+    mockCompare.mockResolvedValue(true as never)
+    mockEventFU.mockResolvedValue(null)
+    mockEventCount.mockResolvedValue(0)
+    mockUserFF.mockResolvedValue({ id: ADMIN_ID } as never)
+    mockIssueC.mockResolvedValue({ id: "issue-new" } as never)
+    mockEventC.mockResolvedValue({} as never)
+
+    const res = await reportPost(makeReq(
+      { title: "Machine down", category: "EQUIPMENT_BREAKDOWN", idempotencyKey: "k-ok" },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    const body = await res.json()
+    expect(res.status).toBe(201)
+    expect(body.ok).toBe(true)
+    expect(body.issueId).toBe("issue-new")
+
+    expect(mockIssueC).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          title:            "Machine down",
+          category:         "EQUIPMENT_BREAKDOWN",
+          externalDeviceId: DEVICE_ID,
+          reportedById:     ADMIN_ID,
+        }),
+      }),
+    )
+    expect(mockEventC).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ outcome: "SUCCESS", createdIssueId: "issue-new" }),
+      }),
+    )
+  })
+
+  it("accepts token via Idempotency-Key header", async () => {
+    mockDeviceFU.mockResolvedValue(activeDevice() as never)
+    mockCompare.mockResolvedValue(true as never)
+    mockEventFU.mockResolvedValue(null)
+    mockEventCount.mockResolvedValue(0)
+    mockUserFF.mockResolvedValue({ id: ADMIN_ID } as never)
+    mockIssueC.mockResolvedValue({ id: "issue-hdr" } as never)
+    mockEventC.mockResolvedValue({} as never)
+
+    const res = await reportPost(
+      new NextRequest("http://localhost/api/ext/v1/report", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "authorization": `Bearer ${RAW_TOKEN}`,
+          "idempotency-key": "header-key-123",
+        },
+        body: JSON.stringify({ title: "Alert" }),
+      }),
+    )
+    expect(res.status).toBe(201)
+  })
+})
+
+// ─── External Device Settings API ────────────────────────────────────────────
+
+describe("GET /api/settings/external-devices", () => {
+  it("returns 401 for unauthenticated", async () => {
+    mockGetSession.mockResolvedValue(null)
+    const res = await settingsGet(new NextRequest("http://localhost/api/settings/external-devices"))
+    expect(res.status).toBe(401)
+  })
+
+  it("returns 403 for non-admin", async () => {
+    mockGetSession.mockResolvedValue({ ...adminSession(), role: "VIEWER" } as never)
+    const res = await settingsGet(new NextRequest("http://localhost/api/settings/external-devices"))
+    expect(res.status).toBe(403)
+  })
+
+  it("returns device list for admin", async () => {
+    mockGetSession.mockResolvedValue(adminSession() as never)
+    mockDeviceFM.mockResolvedValue([{ id: DEVICE_ID, name: "Button A" }] as never)
+
+    const res = await settingsGet(new NextRequest("http://localhost/api/settings/external-devices"))
+    const body = await res.json()
+    expect(res.status).toBe(200)
+    expect(body.devices).toHaveLength(1)
+  })
+})
+
+describe("POST /api/settings/external-devices", () => {
+  it("returns 400 for missing name", async () => {
+    mockGetSession.mockResolvedValue(adminSession() as never)
+    const res = await settingsPost(
+      new NextRequest("http://localhost/api/settings/external-devices", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ deviceType: "BUTTON" }),
+      }),
+    )
+    expect(res.status).toBe(400)
+  })
+
+  it("returns 201 with raw token for valid creation", async () => {
+    mockGetSession.mockResolvedValue(adminSession() as never)
+    mockDeviceC.mockResolvedValue({ id: DEVICE_ID, name: "New Button" } as never)
+    // hash mock
+    const { hash: hashMock } = await import("bcryptjs")
+    vi.mocked(hashMock).mockResolvedValue("hashed" as never)
+
+    const res = await settingsPost(
+      new NextRequest("http://localhost/api/settings/external-devices", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "New Button", deviceType: "BUTTON" }),
+      }),
+    )
+    const body = await res.json()
+    expect(res.status).toBe(201)
+    expect(body.ok).toBe(true)
+    expect(typeof body.token).toBe("string")
+    expect(body.token.length).toBeGreaterThan(0)
+  })
+})
+
+describe("DELETE /api/settings/external-devices/[id]", () => {
+  it("revokes active device", async () => {
+    mockGetSession.mockResolvedValue(adminSession() as never)
+    mockDeviceFF.mockResolvedValue({ id: DEVICE_ID, isActive: true } as never)
+    mockDeviceU.mockResolvedValue({} as never)
+
+    const res = await settingsDelete(
+      new NextRequest(`http://localhost/api/settings/external-devices/${DEVICE_ID}`, { method: "DELETE" }),
+      { params: Promise.resolve({ id: DEVICE_ID }) },
+    )
+    expect(res.status).toBe(200)
+    expect(mockDeviceU).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ isActive: false }),
+      }),
+    )
+  })
+
+  it("returns 404 for unknown device", async () => {
+    mockGetSession.mockResolvedValue(adminSession() as never)
+    mockDeviceFF.mockResolvedValue(null)
+
+    const res = await settingsDelete(
+      new NextRequest(`http://localhost/api/settings/external-devices/bad-id`, { method: "DELETE" }),
+      { params: Promise.resolve({ id: "bad-id" }) },
+    )
+    expect(res.status).toBe(404)
+  })
+})

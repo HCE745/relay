@@ -28,7 +28,7 @@ const PACKAGE_REGISTRY: Record<string, PackageMeta> = {
     filename: "relay-wincc-unified-cwc-1.0.0.zip",
     version: "1.0.0",
     channel: "stable",
-    sha256: "1063cfd1df0e462d04a20d3c9ebfaad5f8a9a8a81b9e9d5f6c3a0b7e4d2f1c9",
+    sha256: "1063cfd15c2f413974302535e430b78c796b1c70828650f33042564e574ee65e",
     releaseNotes: "Initial release. Requires WinCC Unified V17+.",
   },
   "ignition-module": {

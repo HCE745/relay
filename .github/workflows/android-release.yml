@@ -193,6 +193,36 @@ jobs:
           echo "version=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "Found APK: ${APK_PATH}, versioned as ${VERSIONED_APK}"
 
+      # ── Upload APK to Supabase Storage ───────────────────────────────────────
+      - name: Upload APK to Supabase Storage
+        if: secrets.SUPABASE_URL != ''
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          APK_PATH="${{ steps.apk.outputs.path }}"
+          VERSION="${{ steps.apk.outputs.version }}"
+          FNAME="relay-android-${VERSION}.apk"
+
+          # Create bucket (idempotent)
+          HTTP=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            "${SUPABASE_URL}/storage/v1/bucket" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{"id":"integration-packages","name":"integration-packages","public":false,"fileSizeLimit":104857600}')
+          [ "$HTTP" = "200" ] || [ "$HTTP" = "409" ] || { echo "Bucket error: HTTP $HTTP"; exit 1; }
+          echo "Bucket ready (HTTP $HTTP)"
+
+          # Upload APK
+          HTTP=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            "${SUPABASE_URL}/storage/v1/object/integration-packages/stable/android-apk/${FNAME}" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            -H "x-upsert: true" \
+            --data-binary "@${APK_PATH}")
+          echo "Upload ${FNAME}: HTTP $HTTP"
+          [ "$HTTP" = "200" ] || { echo "APK upload failed: HTTP $HTTP"; exit 1; }
+
       # ── Upload APK as GitHub Actions artifact ─────────────────────────────────
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

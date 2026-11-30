@@ -41,12 +41,19 @@ jobs:
           cat dist/checksums.sha256
 
       - name: Upload to Supabase Storage
-        if: github.ref == 'refs/heads/main' && env.SUPABASE_URL != ''
+        if: secrets.SUPABASE_URL != ''
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           CHANNEL="${{ github.event.inputs.publish_channel || 'stable' }}"
+          HTTP=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            "${SUPABASE_URL}/storage/v1/bucket" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{"id":"integration-packages","name":"integration-packages","public":false,"fileSizeLimit":104857600}')
+          [ "$HTTP" = "200" ] || [ "$HTTP" = "409" ] || { echo "Bucket error: HTTP $HTTP"; exit 1; }
+          echo "Bucket ready (HTTP $HTTP)"
           for FILE in dist/*.zip dist/checksums.sha256; do
             [ -f "$FILE" ] || continue
             FNAME=$(basename "$FILE")
@@ -83,13 +90,20 @@ jobs:
           sha256sum dist/*.json > dist/checksums.sha256
 
       - name: Upload to Supabase Storage
-        if: github.ref == 'refs/heads/main' && env.SUPABASE_URL != ''
+        if: secrets.SUPABASE_URL != ''
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           CHANNEL="${{ github.event.inputs.publish_channel || 'stable' }}"
-          for FILE in dist/*.json dist/checksums.sha256; do
+          HTTP=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            "${SUPABASE_URL}/storage/v1/bucket" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{"id":"integration-packages","name":"integration-packages","public":false,"fileSizeLimit":104857600}')
+          [ "$HTTP" = "200" ] || [ "$HTTP" = "409" ] || { echo "Bucket error: HTTP $HTTP"; exit 1; }
+          echo "Bucket ready (HTTP $HTTP)"
+          for FILE in dist/*.json; do
             [ -f "$FILE" ] || continue
             FNAME=$(basename "$FILE")
             curl -s -o /dev/null -w "Upload $FNAME: %{http_code}\n" -X POST \
@@ -99,6 +113,14 @@ jobs:
               -H "x-upsert: true" \
               --data-binary "@${FILE}"
           done
+          if [ -f "dist/checksums.sha256" ]; then
+            curl -s -o /dev/null -w "Upload checksums.sha256: %{http_code}\n" -X POST \
+              "${SUPABASE_URL}/storage/v1/object/integration-packages/${CHANNEL}/tulip-connector/checksums.sha256" \
+              -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+              -H "Content-Type: text/plain" \
+              -H "x-upsert: true" \
+              --data-binary "@dist/checksums.sha256"
+          fi
 
       - name: Upload CI artifact
         uses: actions/upload-artifact@v4
@@ -144,13 +166,20 @@ jobs:
           sha256sum dist/relay-edge-gateway-${VERSION}.tar.gz > dist/checksums.sha256
 
       - name: Upload to Supabase Storage
-        if: github.ref == 'refs/heads/main' && env.SUPABASE_URL != ''
+        if: secrets.SUPABASE_URL != ''
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           CHANNEL="${{ github.event.inputs.publish_channel || 'stable' }}"
-          for FILE in dist/*.tar.gz dist/checksums.sha256; do
+          HTTP=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            "${SUPABASE_URL}/storage/v1/bucket" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{"id":"integration-packages","name":"integration-packages","public":false,"fileSizeLimit":104857600}')
+          [ "$HTTP" = "200" ] || [ "$HTTP" = "409" ] || { echo "Bucket error: HTTP $HTTP"; exit 1; }
+          echo "Bucket ready (HTTP $HTTP)"
+          for FILE in dist/*.tar.gz; do
             [ -f "$FILE" ] || continue
             FNAME=$(basename "$FILE")
             curl -s -o /dev/null -w "Upload $FNAME: %{http_code}\n" -X POST \
@@ -160,6 +189,14 @@ jobs:
               -H "x-upsert: true" \
               --data-binary "@${FILE}"
           done
+          if [ -f "dist/checksums.sha256" ]; then
+            curl -s -o /dev/null -w "Upload checksums.sha256: %{http_code}\n" -X POST \
+              "${SUPABASE_URL}/storage/v1/object/integration-packages/${CHANNEL}/edge-gateway/checksums.sha256" \
+              -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+              -H "Content-Type: text/plain" \
+              -H "x-upsert: true" \
+              --data-binary "@dist/checksums.sha256"
+          fi
 
       - name: Upload CI artifact
         uses: actions/upload-artifact@v4
@@ -196,13 +233,20 @@ jobs:
           sha256sum dist/*.tgz > dist/checksums.sha256
 
       - name: Upload to Supabase Storage
-        if: github.ref == 'refs/heads/main' && env.SUPABASE_URL != ''
+        if: secrets.SUPABASE_URL != ''
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           CHANNEL="${{ github.event.inputs.publish_channel || 'stable' }}"
-          for FILE in dist/*.tgz dist/checksums.sha256; do
+          HTTP=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            "${SUPABASE_URL}/storage/v1/bucket" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{"id":"integration-packages","name":"integration-packages","public":false,"fileSizeLimit":104857600}')
+          [ "$HTTP" = "200" ] || [ "$HTTP" = "409" ] || { echo "Bucket error: HTTP $HTTP"; exit 1; }
+          echo "Bucket ready (HTTP $HTTP)"
+          for FILE in dist/*.tgz; do
             [ -f "$FILE" ] || continue
             FNAME=$(basename "$FILE")
             curl -s -o /dev/null -w "Upload $FNAME: %{http_code}\n" -X POST \
@@ -212,6 +256,14 @@ jobs:
               -H "x-upsert: true" \
               --data-binary "@${FILE}"
           done
+          if [ -f "dist/checksums.sha256" ]; then
+            curl -s -o /dev/null -w "Upload checksums.sha256: %{http_code}\n" -X POST \
+              "${SUPABASE_URL}/storage/v1/object/integration-packages/${CHANNEL}/node-red-contrib-relay/checksums.sha256" \
+              -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+              -H "Content-Type: text/plain" \
+              -H "x-upsert: true" \
+              --data-binary "@dist/checksums.sha256"
+          fi
 
       - name: Upload CI artifact
         uses: actions/upload-artifact@v4

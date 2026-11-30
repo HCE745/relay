@@ -154,8 +154,8 @@ jobs:
             exit 1
           fi
 
-      # ── Build release AAB ────────────────────────────────────────────────────
-      - name: Build release AAB
+      # ── Build release AAB (Play Store) + APK (direct distribution) ────────────
+      - name: Build release AAB and APK
         working-directory: apps/relay/android
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/apps/relay/android/relay-release.keystore
@@ -163,12 +163,13 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew bundleRelease \
-            -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+          SIGNING_ARGS="\
+            -Pandroid.injected.signing.store.file=$KEYSTORE_PATH \
+            -Pandroid.injected.signing.store.password=$KEYSTORE_PASSWORD \
             -Pandroid.injected.signing.store.type=PKCS12 \
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+            -Pandroid.injected.signing.key.alias=$KEY_ALIAS \
+            -Pandroid.injected.signing.key.password=$KEY_PASSWORD"
+          ./gradlew bundleRelease assembleRelease $SIGNING_ARGS
 
       # ── Locate signed AAB ─────────────────────────────────────────────────────
       - name: Locate signed AAB
@@ -177,6 +178,28 @@ jobs:
           AAB_PATH=$(find apps/relay/android/app/build/outputs/bundle/release -name "*.aab" | head -1)
           echo "path=${AAB_PATH}" >> "$GITHUB_OUTPUT"
           echo "Found AAB: ${AAB_PATH}"
+
+      # ── Locate signed APK ─────────────────────────────────────────────────────
+      - name: Locate signed APK
+        id: apk
+        run: |
+          APK_PATH=$(find apps/relay/android/app/build/outputs/apk/release -name "*.apk" | grep -v unsigned | head -1)
+          [ -z "$APK_PATH" ] && APK_PATH=$(find apps/relay/android/app/build/outputs/apk/release -name "*.apk" | head -1)
+          VERSION_NAME=$(grep -oP 'versionName "\K[^"]+' apps/relay/android/app/build.gradle)
+          VERSIONED_APK="relay-android-${VERSION_NAME}.apk"
+          cp "$APK_PATH" "$VERSIONED_APK" 2>/dev/null || true
+          echo "path=${APK_PATH}" >> "$GITHUB_OUTPUT"
+          echo "versioned_path=${VERSIONED_APK}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Found APK: ${APK_PATH}, versioned as ${VERSIONED_APK}"
+
+      # ── Upload APK as GitHub Actions artifact ─────────────────────────────────
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: relay-android-release
+          path: relay-android-*.apk
+          retention-days: 90
 
       # ── Google Play upload (only when explicitly authorized) ─────────────────
       # Runs only on workflow_dispatch with publish_to_play=true.
@@ -325,7 +348,9 @@ jobs:
             **versionCode**: ${{ steps.bump.outputs.version_code }}
             **versionName**: ${{ steps.version.outputs.version_name }}
 
-            Uploaded to Google Play internal testing track.
-          files: ${{ steps.aab.outputs.path }}
+            APK for direct enterprise distribution: relay-android-${{ steps.apk.outputs.version }}.apk
+          files: |
+            ${{ steps.aab.outputs.path }}
+            ${{ steps.apk.outputs.versioned_path }}
           draft: false
           prerelease: false

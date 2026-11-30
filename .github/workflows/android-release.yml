@@ -20,6 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write   # needed to create GitHub releases
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
 
     steps:
       # ── Checkout ────────────────────────────────────────────────────────────
@@ -195,9 +197,8 @@ jobs:
 
       # ── Upload APK to Supabase Storage ───────────────────────────────────────
       - name: Upload APK to Supabase Storage
-        if: secrets.SUPABASE_URL != ''
+        if: env.SUPABASE_URL != ''
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           APK_PATH="${{ steps.apk.outputs.path }}"

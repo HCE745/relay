@@ -25,6 +25,8 @@ jobs:
   wincc-unified-cwc:
     name: WinCC Unified CWC
     runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
     defaults:
       run:
         working-directory: packages/integrations/wincc-unified
@@ -41,9 +43,8 @@ jobs:
           cat dist/checksums.sha256
 
       - name: Upload to Supabase Storage
-        if: secrets.SUPABASE_URL != ''
+        if: env.SUPABASE_URL != ''
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           CHANNEL="${{ github.event.inputs.publish_channel || 'stable' }}"
@@ -76,6 +77,8 @@ jobs:
   tulip-connector:
     name: Tulip Connector
     runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
     defaults:
       run:
         working-directory: packages/integrations/tulip-connector
@@ -90,9 +93,8 @@ jobs:
           sha256sum dist/*.json > dist/checksums.sha256
 
       - name: Upload to Supabase Storage
-        if: secrets.SUPABASE_URL != ''
+        if: env.SUPABASE_URL != ''
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           CHANNEL="${{ github.event.inputs.publish_channel || 'stable' }}"
@@ -133,6 +135,8 @@ jobs:
   edge-gateway:
     name: Edge Gateway
     runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
     defaults:
       run:
         working-directory: packages/edge-gateway
@@ -166,9 +170,8 @@ jobs:
           sha256sum dist/relay-edge-gateway-${VERSION}.tar.gz > dist/checksums.sha256
 
       - name: Upload to Supabase Storage
-        if: secrets.SUPABASE_URL != ''
+        if: env.SUPABASE_URL != ''
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           CHANNEL="${{ github.event.inputs.publish_channel || 'stable' }}"
@@ -209,6 +212,8 @@ jobs:
   node-red-relay:
     name: Node-RED Package
     runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
     defaults:
       run:
         working-directory: packages/node-red-relay
@@ -233,9 +238,8 @@ jobs:
           sha256sum dist/*.tgz > dist/checksums.sha256
 
       - name: Upload to Supabase Storage
-        if: secrets.SUPABASE_URL != ''
+        if: env.SUPABASE_URL != ''
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           CHANNEL="${{ github.event.inputs.publish_channel || 'stable' }}"

@@ -320,6 +320,45 @@ describe("POST /api/ext/v1/report", () => {
     expect(res.status).toBe(201)
   })
 
+  it("succeeds when count is below rate limit (rate-limit boundary — just below)", async () => {
+    mockDeviceFU.mockResolvedValue(activeDevice({ rateLimitPerMinute: 10 }) as never)
+    mockCompare.mockResolvedValue(true as never)
+    mockEventFU.mockResolvedValue(null)
+    mockEventCount.mockResolvedValue(9) // 9 of 10 used — should still pass
+    mockUserFF.mockResolvedValue({ id: ADMIN_ID } as never)
+    mockIssueC.mockResolvedValue({ id: "issue-below-limit" } as never)
+    mockEventC.mockResolvedValue({} as never)
+
+    const res = await reportPost(makeReq(
+      { title: "One more", idempotencyKey: "k-below-limit" },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    expect(res.status).toBe(201)
+  })
+
+  it("returns 200+duplicate (not 500) when concurrent request causes P2002 on event create", async () => {
+    mockDeviceFU.mockResolvedValue(activeDevice() as never)
+    mockCompare.mockResolvedValue(true as never)
+    mockEventFU.mockResolvedValue(null) // initial check: no existing event
+    mockEventCount.mockResolvedValue(0)
+    mockUserFF.mockResolvedValue({ id: ADMIN_ID } as never)
+    mockIssueC.mockResolvedValue({ id: "issue-concurrent" } as never)
+    // Simulate concurrent duplicate: event create throws P2002
+    const p2002 = Object.assign(new Error("Unique constraint failed on the fields: (`deviceId`,`idempotencyKey`)"), {
+      code: "P2002",
+    })
+    mockEventC.mockRejectedValue(p2002)
+
+    const res = await reportPost(makeReq(
+      { title: "Concurrent", idempotencyKey: "k-concurrent" },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    const body = await res.json()
+    expect(res.status).toBe(200)
+    expect(body.duplicate).toBe(true)
+    expect(body.issueId).toBe("issue-concurrent")
+  })
+
   it("accepts token via Idempotency-Key header", async () => {
     mockDeviceFU.mockResolvedValue(activeDevice() as never)
     mockCompare.mockResolvedValue(true as never)
@@ -406,11 +445,12 @@ describe("POST /api/settings/external-devices", () => {
 })
 
 describe("DELETE /api/settings/external-devices/[id]", () => {
-  it("revokes active device", async () => {
+  it("revokes active device — sets isActive=false and revokedAt immediately", async () => {
     mockGetSession.mockResolvedValue(adminSession() as never)
     mockDeviceFF.mockResolvedValue({ id: DEVICE_ID, isActive: true } as never)
     mockDeviceU.mockResolvedValue({} as never)
 
+    const before = Date.now()
     const res = await settingsDelete(
       new NextRequest(`http://localhost/api/settings/external-devices/${DEVICE_ID}`, { method: "DELETE" }),
       { params: Promise.resolve({ id: DEVICE_ID }) },
@@ -418,9 +458,15 @@ describe("DELETE /api/settings/external-devices/[id]", () => {
     expect(res.status).toBe(200)
     expect(mockDeviceU).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ isActive: false }),
+        data: expect.objectContaining({
+          isActive: false,
+          revokedAt: expect.any(Date),
+        }),
       }),
     )
+    // revokedAt must be a real timestamp at or after the call
+    const call = mockDeviceU.mock.calls[0][0] as { data: { revokedAt: Date } }
+    expect(call.data.revokedAt.getTime()).toBeGreaterThanOrEqual(before)
   })
 
   it("returns 404 for unknown device", async () => {

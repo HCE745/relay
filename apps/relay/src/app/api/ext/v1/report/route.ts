@@ -32,6 +32,14 @@ const VALID_CATEGORIES = [
   "CUSTOMER_COMPLAINT", "CUSTOMER_REPORT", "FACILITY", "VEHICLE", "EMPLOYEE", "GENERAL",
 ]
 
+// Prisma unique constraint violation code (P2002)
+function isUniqueViolation(err: unknown): boolean {
+  return (
+    typeof err === "object" && err !== null &&
+    "code" in err && (err as { code: string }).code === "P2002"
+  )
+}
+
 function extractToken(req: NextRequest): string | null {
   const auth = req.headers.get("authorization")
   if (auth?.startsWith("Bearer ")) return auth.slice(7).trim()
@@ -123,7 +131,12 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  // ── Rate limiting (database window, per device) ──────────────────────────
+  // ── Rate limiting (advisory, database-window, per device) ───────────────
+  // Uses a count over the last 60 seconds. Under high concurrency, up to
+  // rateLimitPerMinute + N concurrent requests may succeed before the limit
+  // is enforced (N = degree of concurrency). This is intentional — a strict
+  // per-minute cap requires advisory locks or Redis, neither of which is
+  // available in the base configuration.
   const oneMinuteAgo = new Date(Date.now() - 60_000)
   const recentCount = await prisma.externalDeviceEvent.count({
     where: {
@@ -133,6 +146,8 @@ export async function POST(req: NextRequest) {
     },
   })
   if (recentCount >= device.rateLimitPerMinute) {
+    // Swallow P2002: concurrent requests with the same idempotency key may
+    // both reach this point; only one event row can exist per key.
     await prisma.externalDeviceEvent.create({
       data: {
         deviceId:        device.id,
@@ -142,7 +157,7 @@ export async function POST(req: NextRequest) {
         outcome:         "RATE_LIMITED",
         ipAddress:       ip,
       },
-    })
+    }).catch((err) => { if (!isUniqueViolation(err)) throw err })
     return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 })
   }
 
@@ -248,17 +263,26 @@ export async function POST(req: NextRequest) {
   }
 
   // ── Audit log ─────────────────────────────────────────────────────────────
-  await prisma.externalDeviceEvent.create({
-    data: {
-      deviceId:        device.id,
-      organizationId:  device.organizationId,
-      idempotencyKey,
-      payload:         body as object,
-      createdIssueId:  issue.id,
-      outcome:         "SUCCESS",
-      ipAddress:       ip,
-    },
-  })
+  // Catch P2002: a concurrent request with the same idempotency key may have
+  // already written a SUCCESS event. Treat this as a duplicate response.
+  try {
+    await prisma.externalDeviceEvent.create({
+      data: {
+        deviceId:        device.id,
+        organizationId:  device.organizationId,
+        idempotencyKey,
+        payload:         body as object,
+        createdIssueId:  issue.id,
+        outcome:         "SUCCESS",
+        ipAddress:       ip,
+      },
+    })
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      return NextResponse.json({ ok: true, issueId: issue.id, duplicate: true }, { status: 200 })
+    }
+    throw err
+  }
 
   return NextResponse.json({ ok: true, issueId: issue.id }, { status: 201 })
 }

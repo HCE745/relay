@@ -15,6 +15,21 @@
 // URL: /terminal/[orgSlug]          (session mode — requires employee login cookie)
 //      /terminal/[orgSlug]?compact=1 (compact variant for small displays)
 //
+// Browser compatibility: written against IE9-era APIs (XMLHttpRequest, addEventListener,
+// JSON) with no modern dependencies. Actual runtime compatibility in specific HMI
+// embedded browser controls (Trident/MSHTML, old WebKit) has NOT been verified through
+// runtime testing — this includes IE9/IE11, FactoryTalk, WinCC, Ignition, and others.
+// Do not represent this page as verified with any specific HMI platform without testing.
+//
+// Session behavior:
+//   - Unauthenticated or expired sessions: /api/issues returns 401 JSON.
+//     The terminal displays "Session expired — please log in again."
+//   - There is no automatic redirect to login. The employee must navigate to login
+//     independently and return to the terminal URL.
+//
+// Frame embedding: no server-side X-Frame-Options or frame-ancestors CSP is set for
+// this page. HMI browser controls may apply their own restrictions independently.
+//
 // NOTE: Device-authenticated mode (submitting without an employee session) is not
 // yet implemented. Direct device token injection via URL parameters is specifically
 // excluded to prevent credential exposure in logs and browser history. See the
@@ -251,8 +266,9 @@ export default async function TerminalPage({ params, searchParams }: PageProps) 
       if (xhr.readyState !== 4) return;
       btn.disabled    = false;
       btn.textContent = 'Submit Issue';
-      var ok = xhr.status >= 200 && xhr.status < 300;
-      if (ok) {
+      if (xhr.status === 401 || xhr.status === 403) {
+        showStatus('Session expired — please log in again.', true);
+      } else if (xhr.status >= 200 && xhr.status < 300) {
         showStatus('Issue reported. Thank you.', false);
         form.reset();
       } else {

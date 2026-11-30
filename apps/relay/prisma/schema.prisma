@@ -207,6 +207,9 @@ model Organization {
   supportConversations  SupportConversation[]
   broadcasts            Broadcast[]          @relation()
   assignments           Assignment[]
+  assignmentTemplates   AssignmentTemplate[]
+  assignmentRecurrences AssignmentRecurrence[]
+  assistanceRequests    AssistanceRequest[]
   announcements         Announcement[]
   emergencyBroadcasts   EmergencyBroadcast[]
   workspaceChangeLogs   WorkspaceChangeLog[]
@@ -357,8 +360,14 @@ model User {
   // Operational coordination
   assignedAssignments         Assignment[]             @relation("AssignmentAssignee")
   createdAssignments          Assignment[]             @relation("AssignmentAssignedBy")
+  approvedAssignments         Assignment[]             @relation("AssignmentApprover")
+  cancelledAssignments        Assignment[]             @relation("AssignmentCanceller")
   assignmentComments          AssignmentComment[]      @relation("AssignmentCommentAuthor")
   assignmentStatusChanges     AssignmentStatusHistory[] @relation("AssignmentStatusChanger")
+  assignmentParticipations    AssignmentParticipant[]  @relation("AssignmentParticipations")
+  completedSubtasks           AssignmentSubtask[]      @relation("SubtaskCompleter")
+  assistanceRequested         AssistanceRequest[]      @relation("AssistanceRequestor")
+  assistanceResponded         AssistanceRequest[]      @relation("AssistanceResponder")
   createdAnnouncements        Announcement[]           @relation("AnnouncementCreator")
   announcementAcks            AnnouncementAcknowledgment[] @relation("AnnouncementAcks")
   emergencyBroadcastsCreated  EmergencyBroadcast[]     @relation("EmergencyCreatedBy")
@@ -434,6 +443,7 @@ model Location {
   slug                    String?  // URL-safe identifier for public feedback links; unique per org scope via DB index
   registeredDevices       RegisteredDevice[]
   externalDevices         ExternalDevice[]
+  assistanceRequests      AssistanceRequest[] @relation("AssistanceLocation")
 }
 
 model Department {
@@ -454,8 +464,9 @@ model Department {
   invitations  Invitation[]
   sops         SOP[]
   qrCodes      QrCode[]
-  registeredDevices RegisteredDevice[]
-  externalDevices   ExternalDevice[]
+  registeredDevices  RegisteredDevice[]
+  externalDevices    ExternalDevice[]
+  assistanceRequests AssistanceRequest[] @relation("AssistanceDepartment")
 }
 
 model Asset {
@@ -487,8 +498,9 @@ model Asset {
   maintenanceLogs MaintenanceLog[]
   purchaseRequests PurchaseRequest[]
   qrCodes         QrCode[]
-  assignments     Assignment[]     @relation("AssetAssignments")
+  assignments        Assignment[]        @relation("AssetAssignments")
   maintenanceSchedules MaintenanceSchedule[] @relation("AssetMaintenanceSchedules")
+  assistanceRequests AssistanceRequest[] @relation("AssistanceAsset")
 
   @@index([organizationId, status])
   @@index([organizationId, name])
@@ -907,20 +919,23 @@ model SuperAdminAuditLog {
 // ─── Media Attachments ────────────────────────────────────────────────────────
 
 model Attachment {
-  id           String   @id @default(cuid())
-  url          String
-  filename     String
-  mimeType     String
-  size         Int      // bytes
-  issueId      String?
-  suggestionId String?
-  createdAt    DateTime @default(now())
+  id             String   @id @default(cuid())
+  url            String
+  filename       String
+  mimeType       String
+  size           Int      // bytes
+  issueId        String?
+  suggestionId   String?
+  assignmentId   String?
+  createdAt      DateTime @default(now())
 
   issue      Issue?      @relation(fields: [issueId], references: [id], onDelete: Cascade)
   suggestion Suggestion? @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+  assignment Assignment? @relation("AssignmentAttachments", fields: [assignmentId], references: [id], onDelete: Cascade)
 
   @@index([issueId])
   @@index([suggestionId])
+  @@index([assignmentId])
 }
 
 // ─── User ↔ Location (many-to-many assigned locations) ───────────────────────
@@ -2425,6 +2440,37 @@ enum AssignmentPriority {
   critical
 }
 
+enum ParticipantRole {
+  owner
+  participant
+}
+
+enum RecurrenceFrequency {
+  daily
+  weekly
+  monthly
+  custom
+}
+
+enum AssistanceCategory {
+  maintenance
+  quality
+  materials
+  supervisor
+  safety
+  it
+  other
+}
+
+enum AssistanceStatus {
+  pending
+  acknowledged
+  en_route
+  in_progress
+  resolved
+  cancelled
+}
+
 enum AnnouncementPriority {
   normal
   urgent
@@ -2460,6 +2506,7 @@ model Assignment {
   priority       AssignmentPriority @default(medium)
   assigneeId     String
   assignedById   String
+  startDate      DateTime?
   dueDate        DateTime?
   completedAt    DateTime?
   linkedIssueId  String?
@@ -2468,24 +2515,129 @@ model Assignment {
   linkedSopId    String?
   notes          String?
   photos         Json               @default("[]")
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  // Acknowledgment
+  acknowledgedAt DateTime?
+  // Completion requirements
+  requiresCompletionNote  Boolean  @default(false)
+  requiresCompletionPhoto Boolean  @default(false)
+  // Supervisor approval
+  approvalRequired Boolean  @default(false)
+  approvedAt       DateTime?
+  approvedById     String?
+  // Cancellation
+  cancelledAt      DateTime?
+  cancelledById    String?
+  cancelledNote    String?
+  // Overdue / escalation tracking
+  overdueReminderSentAt DateTime?
+  escalatedAt           DateTime?
+  // Template / recurrence
+  templateId   String?
+  recurrenceId String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
 
   organization   Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
   assignee       User                    @relation("AssignmentAssignee", fields: [assigneeId], references: [id])
   assignedBy     User                    @relation("AssignmentAssignedBy", fields: [assignedById], references: [id])
+  approvedBy     User?                   @relation("AssignmentApprover", fields: [approvedById], references: [id])
+  cancelledBy    User?                   @relation("AssignmentCanceller", fields: [cancelledById], references: [id])
   linkedIssue    Issue?                  @relation("IssueAssignments", fields: [linkedIssueId], references: [id], onDelete: SetNull)
   linkedAsset    Asset?                  @relation("AssetAssignments", fields: [linkedAssetId], references: [id], onDelete: SetNull)
   linkedVendor   Vendor?                 @relation("VendorAssignments", fields: [linkedVendorId], references: [id], onDelete: SetNull)
   linkedSop      SOP?                    @relation("SopAssignments", fields: [linkedSopId], references: [id], onDelete: SetNull)
+  template       AssignmentTemplate?     @relation("TemplateAssignments", fields: [templateId], references: [id], onDelete: SetNull)
+  recurrence     AssignmentRecurrence?   @relation("RecurrenceAssignments", fields: [recurrenceId], references: [id], onDelete: SetNull)
   comments       AssignmentComment[]
   statusHistory  AssignmentStatusHistory[]
+  subtasks       AssignmentSubtask[]
+  participants   AssignmentParticipant[]
+  attachments    Attachment[]            @relation("AssignmentAttachments")
 
   @@index([orgId])
   @@index([assigneeId])
   @@index([assignedById])
   @@index([status])
   @@index([dueDate])
+}
+
+model AssignmentSubtask {
+  id            String    @id @default(cuid())
+  assignmentId  String
+  title         String
+  sortOrder     Int       @default(0)
+  completedAt   DateTime?
+  completedById String?
+  createdAt     DateTime  @default(now())
+
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  completedBy  User?      @relation("SubtaskCompleter", fields: [completedById], references: [id])
+
+  @@index([assignmentId])
+}
+
+model AssignmentParticipant {
+  id           String          @id @default(cuid())
+  assignmentId String
+  userId       String
+  role         ParticipantRole @default(participant)
+  addedAt      DateTime        @default(now())
+
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  user       User       @relation("AssignmentParticipations", fields: [userId], references: [id])
+
+  @@unique([assignmentId, userId])
+  @@index([assignmentId])
+  @@index([userId])
+}
+
+model AssignmentTemplate {
+  id                      String             @id @default(cuid())
+  orgId                   String
+  title                   String
+  description             String?
+  priority                AssignmentPriority @default(medium)
+  defaultAssigneeId       String?
+  instructions            String?
+  subtasks                Json               @default("[]")
+  requiresCompletionNote  Boolean            @default(false)
+  requiresCompletionPhoto Boolean            @default(false)
+  approvalRequired        Boolean            @default(false)
+  isActive                Boolean            @default(true)
+  createdById             String
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+
+  organization     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  assignments      Assignment[] @relation("TemplateAssignments")
+
+  @@index([orgId])
+}
+
+model AssignmentRecurrence {
+  id               String              @id @default(cuid())
+  orgId            String
+  templateId       String?
+  title            String
+  description      String?
+  priority         AssignmentPriority  @default(medium)
+  assigneeId       String
+  frequency        RecurrenceFrequency
+  intervalDays     Int                 @default(1)
+  daysOfWeek       Int[]
+  dayOfMonth       Int?
+  dueDateOffsetDays Int                @default(0)
+  nextRunAt        DateTime
+  endsAt           DateTime?
+  isActive         Boolean             @default(true)
+  createdById      String
+  createdAt        DateTime            @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  assignments  Assignment[] @relation("RecurrenceAssignments")
+
+  @@index([orgId])
+  @@index([nextRunAt])
 }
 
 model AssignmentComment {
@@ -2515,6 +2667,48 @@ model AssignmentStatusHistory {
   changedBy    User       @relation("AssignmentStatusChanger", fields: [changedById], references: [id])
 
   @@index([assignmentId])
+}
+
+// ─── Assistance Requests (Digital Andon) ─────────────────────────────────────
+
+model AssistanceRequest {
+  id                  String             @id @default(cuid())
+  orgId               String
+  requestedById       String
+  category            AssistanceCategory
+  customCategory      String?
+  status              AssistanceStatus   @default(pending)
+  locationId          String?
+  departmentId        String?
+  assetId             String?
+  workstation         String?
+  employeeNote        String?
+  responderId         String?
+  responderNote       String?
+  resolvedNote        String?
+  acknowledgedAt      DateTime?
+  enRouteAt           DateTime?
+  inProgressAt        DateTime?
+  resolvedAt          DateTime?
+  cancelledAt         DateTime?
+  responseTimeSeconds Int?
+  resolutionSeconds   Int?
+  escalationSentAt    DateTime?
+  externalDeviceId    String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  organization  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  requestedBy   User         @relation("AssistanceRequestor", fields: [requestedById], references: [id])
+  responder     User?        @relation("AssistanceResponder", fields: [responderId], references: [id], onDelete: SetNull)
+  location      Location?    @relation("AssistanceLocation", fields: [locationId], references: [id], onDelete: SetNull)
+  department    Department?  @relation("AssistanceDepartment", fields: [departmentId], references: [id], onDelete: SetNull)
+  asset         Asset?       @relation("AssistanceAsset", fields: [assetId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, status])
+  @@index([orgId, createdAt(sort: Desc)])
+  @@index([requestedById])
+  @@index([responderId])
 }
 
 model Announcement {

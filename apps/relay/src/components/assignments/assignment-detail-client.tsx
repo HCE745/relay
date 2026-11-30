@@ -6,7 +6,8 @@ import Link from "next/link"
 import { cn } from "@/lib/utils"
 import {
   Clock, CheckCircle2, AlertTriangle, ClipboardCheck, XCircle,
-  ExternalLink, MessageSquare, Send, Lock
+  ExternalLink, MessageSquare, Send, Lock, CheckSquare, Square,
+  ThumbsUp, ThumbsDown, Bell, Users,
 } from "lucide-react"
 
 type Status   = "pending" | "acknowledged" | "in_progress" | "completed" | "cancelled"
@@ -15,17 +16,35 @@ type Priority = "low" | "medium" | "high" | "critical"
 interface User    { id: string; name: string; role?: string }
 interface Comment { id: string; content: string; photoUrl?: string | null; createdAt: Date | string; author: User }
 interface StatusEntry { id: string; fromStatus?: string | null; toStatus: string; note?: string | null; createdAt: Date | string; changedBy: User }
+interface Subtask {
+  id: string; title: string; sortOrder: number
+  completedAt?: Date | string | null
+  completedBy?: { id: string; name: string } | null
+}
+interface Participant { id: string; userId: string; role: string; user?: User }
 
 interface Assignment {
   id: string; title: string; description?: string | null; status: Status; priority: Priority
-  notes?: string | null; dueDate?: Date | null; completedAt?: Date | null; createdAt: Date | string
-  assignee: User; assignedBy: User
+  notes?: string | null
+  startDate?:   Date | null
+  dueDate?:     Date | null
+  completedAt?: Date | null
+  createdAt:    Date | string
+  acknowledgedAt?:         Date | null
+  approvalRequired?:       boolean
+  approvedAt?:             Date | null
+  requiresCompletionNote?: boolean
+  requiresCompletionPhoto?: boolean
+  assignee:   User
+  assignedBy: User
   linkedIssue?:  { id: string; title: string; status: string } | null
   linkedAsset?:  { id: string; name: string } | null
   linkedVendor?: { id: string; name: string } | null
   linkedSop?:    { id: string; title: string } | null
   comments:      Comment[]
   statusHistory: StatusEntry[]
+  subtasks?:     Subtask[]
+  participants?: Participant[]
 }
 
 const PRIORITY_COLOR: Record<string, string> = {
@@ -36,7 +55,7 @@ const PRIORITY_COLOR: Record<string, string> = {
 }
 
 const STATUS_TRANSITIONS: Record<Status, Status[]> = {
-  pending:      ["acknowledged", "in_progress", "cancelled"],
+  pending:      ["in_progress", "cancelled"],
   acknowledged: ["in_progress", "cancelled"],
   in_progress:  ["completed", "cancelled"],
   completed:    [],
@@ -59,9 +78,7 @@ const STATUS_COLOR: Record<Status, string> = {
   cancelled:    "text-gray-400",
 }
 
-function formatTs(d: Date | string) {
-  return new Date(d).toLocaleString()
-}
+function formatTs(d: Date | string) { return new Date(d).toLocaleString() }
 
 function LockedFeature({ feature, plan }: { feature: string; plan: string }) {
   return (
@@ -81,38 +98,113 @@ export function AssignmentDetailClient({
   wcHistory  = true,
 }: {
   assignment: Assignment
-  userId: string
+  userId:     string
   isAssignee: boolean
-  isManager: boolean
+  isManager:  boolean
   wcComments?: boolean
   wcHistory?:  boolean
 }) {
   const router = useRouter()
-  const [assignment, setAssignment] = useState(initial)
-  const [comment, setComment]       = useState("")
-  const [posting, setPosting]       = useState(false)
+  const [assignment, setAssignment]     = useState(initial)
+  const [subtasks, setSubtasks]         = useState<Subtask[]>(initial.subtasks ?? [])
+  const [comment, setComment]           = useState("")
+  const [posting, setPosting]           = useState(false)
   const [transitioning, setTransitioning] = useState(false)
+  const [approving, setApproving]       = useState(false)
+  const [acknowledging, setAcknowledging] = useState(false)
+  const [approvalNote, setApprovalNote] = useState("")
+  const [showApproveModal, setShowApproveModal] = useState(false)
+  const [completionNote, setCompletionNote] = useState("")
 
-  const StatusIcon   = STATUS_ICON[assignment.status]
-  const transitions  = STATUS_TRANSITIONS[assignment.status]
+  const StatusIcon    = STATUS_ICON[assignment.status]
+  const transitions   = STATUS_TRANSITIONS[assignment.status]
   const canTransition = isAssignee || isManager
+  const isOverdue     = !!(assignment.dueDate && new Date(assignment.dueDate) < new Date() && assignment.status !== "completed")
+  const subtaskDone   = subtasks.filter(s => s.completedAt).length
+  const subtaskTotal  = subtasks.length
+  const allSubtasksDone = subtaskTotal === 0 || subtaskDone === subtaskTotal
 
   async function changeStatus(toStatus: Status) {
     if (transitioning) return
+
+    // Enforce completion requirements before marking complete
+    if (toStatus === "completed") {
+      if (assignment.requiresCompletionNote && !completionNote.trim()) {
+        alert("A completion note is required before marking this assignment complete.")
+        return
+      }
+      if (!allSubtasksDone) {
+        const confirmed = window.confirm(`${subtaskDone}/${subtaskTotal} subtasks are done. Mark complete anyway?`)
+        if (!confirmed) return
+      }
+    }
+
     setTransitioning(true)
     try {
       const res = await fetch(`/api/assignments/${assignment.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: toStatus }),
+        body: JSON.stringify({
+          status:     toStatus,
+          statusNote: toStatus === "completed" ? completionNote || undefined : undefined,
+          notes:      toStatus === "completed" && completionNote ? completionNote : undefined,
+        }),
       })
       if (res.ok) {
         const { assignment: updated } = await res.json() as { assignment: Assignment }
-        setAssignment(p => ({ ...p, status: updated.status, completedAt: updated.completedAt }))
+        setAssignment(p => ({ ...p, ...updated }))
         router.refresh()
       }
     } finally {
       setTransitioning(false)
+    }
+  }
+
+  async function acknowledge() {
+    if (acknowledging) return
+    setAcknowledging(true)
+    try {
+      const res = await fetch(`/api/assignments/${assignment.id}/acknowledge`, { method: "POST" })
+      if (res.ok) {
+        setAssignment(p => ({ ...p, acknowledgedAt: new Date(), status: p.status === "pending" ? "acknowledged" : p.status }))
+        router.refresh()
+      }
+    } finally {
+      setAcknowledging(false)
+    }
+  }
+
+  async function submitApproval(reject: boolean) {
+    if (approving) return
+    setApproving(true)
+    try {
+      const res = await fetch(`/api/assignments/${assignment.id}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reject, note: approvalNote || undefined }),
+      })
+      if (res.ok) {
+        const { assignment: updated } = await res.json() as { assignment: Assignment }
+        setAssignment(p => ({ ...p, ...updated }))
+        setShowApproveModal(false)
+        setApprovalNote("")
+        router.refresh()
+      }
+    } finally {
+      setApproving(false)
+    }
+  }
+
+  async function toggleSubtask(s: Subtask) {
+    const completed = !s.completedAt
+    const res = await fetch(`/api/assignments/${assignment.id}/subtasks/${s.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ completed }),
+    })
+    if (res.ok) {
+      const { subtask: updated } = await res.json() as { subtask: Subtask }
+      setSubtasks(prev => prev.map(t => t.id === s.id ? updated : t))
     }
   }
 
@@ -148,9 +240,16 @@ export function AssignmentDetailClient({
               <p className="mt-1 text-gray-600 dark:text-gray-400 text-sm">{assignment.description}</p>
             )}
           </div>
-          <span className={cn("px-2 py-1 rounded-full text-xs font-medium flex-shrink-0", PRIORITY_COLOR[assignment.priority])}>
-            {assignment.priority}
-          </span>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {isOverdue && (
+              <span className="px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">
+                Overdue
+              </span>
+            )}
+            <span className={cn("px-2 py-1 rounded-full text-xs font-medium", PRIORITY_COLOR[assignment.priority])}>
+              {assignment.priority}
+            </span>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
@@ -163,15 +262,22 @@ export function AssignmentDetailClient({
           <div className="text-gray-500">Status</div>
           <div className={cn("font-medium capitalize", STATUS_COLOR[assignment.status])}>
             {assignment.status.replace("_", " ")}
+            {assignment.acknowledgedAt && (
+              <span className="ml-1.5 text-xs text-gray-400">(acknowledged)</span>
+            )}
           </div>
+
+          {assignment.startDate && (
+            <>
+              <div className="text-gray-500">Starts</div>
+              <div className="text-gray-900 dark:text-white">{new Date(assignment.startDate).toLocaleString()}</div>
+            </>
+          )}
 
           {assignment.dueDate && (
             <>
               <div className="text-gray-500">Due</div>
-              <div className={cn("font-medium",
-                new Date(assignment.dueDate) < new Date() && assignment.status !== "completed"
-                  ? "text-red-500" : "text-gray-900 dark:text-white"
-              )}>
+              <div className={cn("font-medium", isOverdue ? "text-red-500" : "text-gray-900 dark:text-white")}>
                 {new Date(assignment.dueDate).toLocaleString()}
               </div>
             </>
@@ -182,6 +288,30 @@ export function AssignmentDetailClient({
               <div className="text-gray-500">Completed</div>
               <div className="text-green-600 dark:text-green-400 font-medium">
                 {new Date(assignment.completedAt).toLocaleString()}
+              </div>
+            </>
+          )}
+
+          {assignment.approvalRequired && (
+            <>
+              <div className="text-gray-500">Approval</div>
+              <div className={cn("font-medium", assignment.approvedAt ? "text-green-600 dark:text-green-400" : "text-amber-600 dark:text-amber-400")}>
+                {assignment.approvedAt ? "Approved" : assignment.status === "completed" ? "Awaiting approval" : "Required"}
+              </div>
+            </>
+          )}
+
+          {subtaskTotal > 0 && (
+            <>
+              <div className="text-gray-500">Progress</div>
+              <div className="flex items-center gap-2">
+                <div className="flex-1 h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full max-w-[80px]">
+                  <div
+                    className="h-1.5 bg-green-500 rounded-full transition-all"
+                    style={{ width: `${subtaskTotal ? (subtaskDone / subtaskTotal) * 100 : 0}%` }}
+                  />
+                </div>
+                <span className="text-xs text-gray-500">{subtaskDone}/{subtaskTotal}</span>
               </div>
             </>
           )}
@@ -225,9 +355,56 @@ export function AssignmentDetailClient({
           </div>
         )}
 
+        {/* Participants */}
+        {(assignment.participants ?? []).length > 0 && (
+          <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-700">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 mb-2">
+              <Users className="w-3.5 h-3.5" /> Participants
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(assignment.participants ?? []).map(p => (
+                <span key={p.id} className="px-2.5 py-1 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-full text-xs">
+                  {p.user?.name ?? p.userId}
+                  {p.role === "owner" && " (owner)"}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Completion note field (shown when status transitions to completed) */}
+        {assignment.requiresCompletionNote && assignment.status !== "completed" && assignment.status !== "cancelled" && (
+          <div className="mt-4">
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Completion note <span className="text-red-500">*</span>
+            </label>
+            <textarea
+              value={completionNote}
+              onChange={e => setCompletionNote(e.target.value)}
+              rows={2}
+              placeholder="Describe what was done..."
+              className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+        )}
+
+        {/* Acknowledge button */}
+        {isAssignee && !assignment.acknowledgedAt && assignment.status === "pending" && (
+          <div className="mt-4">
+            <button
+              onClick={acknowledge}
+              disabled={acknowledging}
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
+            >
+              <Bell className="w-4 h-4" />
+              {acknowledging ? "Acknowledging..." : "Acknowledge Assignment"}
+            </button>
+          </div>
+        )}
+
         {/* Status actions */}
         {canTransition && transitions.length > 0 && (
-          <div className="mt-5 flex flex-wrap gap-2">
+          <div className="mt-4 flex flex-wrap gap-2">
             {transitions.map(t => (
               <button
                 key={t}
@@ -235,9 +412,9 @@ export function AssignmentDetailClient({
                 disabled={transitioning}
                 className={cn(
                   "px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50",
-                  t === "completed"    ? "bg-green-600 text-white hover:bg-green-700" :
-                  t === "cancelled"    ? "border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700" :
-                  t === "in_progress"  ? "bg-yellow-500 text-white hover:bg-yellow-600" :
+                  t === "completed"   ? "bg-green-600 text-white hover:bg-green-700" :
+                  t === "cancelled"   ? "border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700" :
+                  t === "in_progress" ? "bg-yellow-500 text-white hover:bg-yellow-600" :
                   "bg-blue-600 text-white hover:bg-blue-700"
                 )}
               >
@@ -246,7 +423,53 @@ export function AssignmentDetailClient({
             ))}
           </div>
         )}
+
+        {/* Approval actions (manager) */}
+        {isManager && assignment.approvalRequired && assignment.status === "completed" && !assignment.approvedAt && (
+          <div className="mt-4">
+            <button
+              onClick={() => setShowApproveModal(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700 transition-colors"
+            >
+              <ThumbsUp className="w-4 h-4" />
+              Review Completion
+            </button>
+          </div>
+        )}
       </div>
+
+      {/* Subtask checklist */}
+      {subtaskTotal > 0 && (
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-5">
+          <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">
+            Checklist ({subtaskDone}/{subtaskTotal})
+          </h2>
+          <div className="space-y-2">
+            {subtasks
+              .slice()
+              .sort((a, b) => a.sortOrder - b.sortOrder)
+              .map(s => (
+                <button
+                  key={s.id}
+                  onClick={() => (isAssignee || isManager) ? toggleSubtask(s) : undefined}
+                  disabled={!isAssignee && !isManager}
+                  className="w-full flex items-center gap-3 p-2.5 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors text-left disabled:cursor-default"
+                >
+                  {s.completedAt
+                    ? <CheckSquare className="w-4 h-4 text-green-500 flex-shrink-0" />
+                    : <Square className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                  }
+                  <span className={cn("text-sm flex-1", s.completedAt ? "line-through text-gray-400" : "text-gray-900 dark:text-white")}>
+                    {s.title}
+                  </span>
+                  {s.completedAt && s.completedBy && (
+                    <span className="text-xs text-gray-400 flex-shrink-0">{s.completedBy.name}</span>
+                  )}
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
 
       {/* Notes */}
       {assignment.notes && (
@@ -339,6 +562,49 @@ export function AssignmentDetailClient({
           >
             Edit assignment
           </Link>
+        </div>
+      )}
+
+      {/* Approval modal */}
+      {showApproveModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-gray-800 rounded-xl p-6 max-w-md w-full shadow-xl">
+            <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">Review Completion</h3>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+              Approve or return this assignment for revision.
+            </p>
+            <textarea
+              value={approvalNote}
+              onChange={e => setApprovalNote(e.target.value)}
+              rows={3}
+              placeholder="Optional note..."
+              className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4"
+            />
+            <div className="flex gap-3">
+              <button
+                onClick={() => submitApproval(false)}
+                disabled={approving}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700 disabled:opacity-50"
+              >
+                <ThumbsUp className="w-4 h-4" />
+                Approve
+              </button>
+              <button
+                onClick={() => submitApproval(true)}
+                disabled={approving}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50"
+              >
+                <ThumbsDown className="w-4 h-4" />
+                Return
+              </button>
+              <button
+                onClick={() => setShowApproveModal(false)}
+                className="px-4 py-2.5 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 rounded-lg text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-700"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -26,6 +26,8 @@ export const CONFIGURABLE_PAGES = [
   { key: "voice",                  label: "Employee Voice" },
   { key: "surveys",                label: "Surveys" },
   { key: "recognition",            label: "Recognition" },
+  { key: "inbox",                  label: "Inbox" },
+  { key: "assistance",             label: "Assistance" },
 ] as const
 
 export type PageKey = (typeof CONFIGURABLE_PAGES)[number]["key"]
@@ -50,11 +52,11 @@ export const CONFIGURABLE_ROLES = ["EMPLOYEE", "SUPERVISOR", "MANAGER", "HR", "V
 
 // Default page access per role — used when no custom config is stored
 export const DEFAULT_ACCESS: Record<string, PageKey[]> = {
-  ADMIN:      ["dashboard", "issues", "assignments", "communications", "archive", "calendar", "sops", "assets", "qr-codes", "locations", "departments", "vendors", "team", "voice", "suggestions", "surveys", "my-submissions", "purchase-requests", "approval-intelligence", "injury-reports", "analytics", "analytics-dashboard", "corporate-dashboard", "regional-dashboard"],
-  HR:         ["dashboard", "assignments", "communications", "team", "injury-reports", "voice", "suggestions", "surveys", "my-submissions", "analytics", "analytics-dashboard", "archive"],
-  MANAGER:    ["dashboard", "issues", "assignments", "communications", "archive", "calendar", "sops", "assets", "qr-codes", "departments", "vendors", "team", "voice", "suggestions", "surveys", "my-submissions", "purchase-requests", "approval-intelligence", "injury-reports", "analytics", "analytics-dashboard", "corporate-dashboard", "regional-dashboard"],
-  SUPERVISOR: ["dashboard", "issues", "assignments", "communications", "archive", "calendar", "sops", "team", "voice", "suggestions", "surveys", "my-submissions", "purchase-requests", "injury-reports", "analytics-dashboard"],
-  EMPLOYEE:   ["dashboard", "issues", "assignments", "communications", "voice", "suggestions", "surveys", "my-submissions", "purchase-requests"],
+  ADMIN:      ["dashboard", "issues", "assignments", "inbox", "assistance", "communications", "archive", "calendar", "sops", "assets", "qr-codes", "locations", "departments", "vendors", "team", "voice", "suggestions", "surveys", "my-submissions", "purchase-requests", "approval-intelligence", "injury-reports", "analytics", "analytics-dashboard", "corporate-dashboard", "regional-dashboard"],
+  HR:         ["dashboard", "assignments", "inbox", "communications", "team", "injury-reports", "voice", "suggestions", "surveys", "my-submissions", "analytics", "analytics-dashboard", "archive"],
+  MANAGER:    ["dashboard", "issues", "assignments", "inbox", "assistance", "communications", "archive", "calendar", "sops", "assets", "qr-codes", "departments", "vendors", "team", "voice", "suggestions", "surveys", "my-submissions", "purchase-requests", "approval-intelligence", "injury-reports", "analytics", "analytics-dashboard", "corporate-dashboard", "regional-dashboard"],
+  SUPERVISOR: ["dashboard", "issues", "assignments", "inbox", "assistance", "communications", "archive", "calendar", "sops", "team", "voice", "suggestions", "surveys", "my-submissions", "purchase-requests", "injury-reports", "analytics-dashboard"],
+  EMPLOYEE:   ["dashboard", "issues", "assignments", "inbox", "assistance", "communications", "voice", "suggestions", "surveys", "my-submissions", "purchase-requests"],
   VENDOR:     ["my-submissions"],
 }
 

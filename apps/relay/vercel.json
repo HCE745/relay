@@ -64,6 +64,14 @@
     {
       "path":     "/api/cron/prospect-research",
       "schedule": "*/2 * * * *"
+    },
+    {
+      "path":     "/api/cron/assignment-reminders",
+      "schedule": "*/30 * * * *"
+    },
+    {
+      "path":     "/api/cron/assistance-escalation",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

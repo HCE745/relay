@@ -25,6 +25,8 @@ import {
   ShoppingCart,
   CheckSquare,
   Archive,
+  Inbox,
+  Bell,
 } from "lucide-react"
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -59,6 +61,8 @@ interface IndustryConfig {
 
 export const MASTER_NAV_ITEMS: MasterNavItem[] = [
   // ── OPERATIONS ────────────────────────────────────────────────────────────
+  { key: "inbox",                 defaultLabel: "Inbox",                 href: "/inbox",                 icon: Inbox,          section: "OPERATIONS"     },
+  { key: "assistance",            defaultLabel: "Assistance",            href: "/assistance",            icon: Bell,           section: "OPERATIONS"     },
   { key: "assignments",           defaultLabel: "Assignments",           href: "/assignments",           icon: ClipboardCheck, section: "OPERATIONS"     },
   { key: "communications",        defaultLabel: "Communications",        href: "/communications",        icon: Radio,          section: "OPERATIONS"     },
   { key: "assets",                defaultLabel: "Assets",                href: "/assets",                icon: Package,        section: "OPERATIONS"     },

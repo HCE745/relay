@@ -2,26 +2,30 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { Plus, X } from "lucide-react"
 
 interface SelectOption { id: string; name?: string; title?: string; role?: string }
 
 interface Props {
-  users:    { id: string; name: string; role: string }[]
-  issues:   SelectOption[]
-  assets:   SelectOption[]
-  vendors:  SelectOption[]
-  sops:     SelectOption[]
+  users:      { id: string; name: string; role: string }[]
+  issues:     SelectOption[]
+  assets:     SelectOption[]
+  vendors:    SelectOption[]
+  sops:       SelectOption[]
+  templates?: { id: string; name: string }[]
   initial?: {
     title?: string; description?: string; priority?: string; assigneeId?: string
-    dueDate?: string; linkedIssueId?: string; linkedAssetId?: string
+    startDate?: string; dueDate?: string; linkedIssueId?: string; linkedAssetId?: string
     linkedVendorId?: string; linkedSopId?: string; notes?: string
+    requiresCompletionNote?: boolean; requiresCompletionPhoto?: boolean
+    approvalRequired?: boolean
   }
   editId?: string
 }
 
 const PRIORITIES = ["low", "medium", "high", "critical"] as const
 
-export function AssignmentForm({ users, issues, assets, vendors, sops, initial, editId }: Props) {
+export function AssignmentForm({ users, issues, assets, vendors, sops, templates, initial, editId }: Props) {
   const router = useRouter()
   const [saving, setSaving] = useState(false)
   const [error, setError]   = useState("")
@@ -31,16 +35,40 @@ export function AssignmentForm({ users, issues, assets, vendors, sops, initial, 
     description:    initial?.description    ?? "",
     priority:       initial?.priority       ?? "medium",
     assigneeId:     initial?.assigneeId     ?? "",
+    startDate:      initial?.startDate      ?? "",
     dueDate:        initial?.dueDate        ?? "",
     linkedIssueId:  initial?.linkedIssueId  ?? "",
     linkedAssetId:  initial?.linkedAssetId  ?? "",
     linkedVendorId: initial?.linkedVendorId ?? "",
     linkedSopId:    initial?.linkedSopId    ?? "",
     notes:          initial?.notes          ?? "",
+    requiresCompletionNote:  initial?.requiresCompletionNote  ?? false,
+    requiresCompletionPhoto: initial?.requiresCompletionPhoto ?? false,
+    approvalRequired:        initial?.approvalRequired        ?? false,
+    templateId:     "",
   })
+
+  const [participantIds, setParticipantIds] = useState<string[]>([])
+  const [subtasks, setSubtasks]             = useState<string[]>([])
+  const [newSubtask, setNewSubtask]         = useState("")
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setForm(p => ({ ...p, [k]: e.target.value }))
+
+  const setCheck = (k: "requiresCompletionNote" | "requiresCompletionPhoto" | "approvalRequired") =>
+    (e: React.ChangeEvent<HTMLInputElement>) => setForm(p => ({ ...p, [k]: e.target.checked }))
+
+  function addSubtask() {
+    if (!newSubtask.trim()) return
+    setSubtasks(p => [...p, newSubtask.trim()])
+    setNewSubtask("")
+  }
+
+  function removeSubtask(i: number) { setSubtasks(p => p.filter((_, j) => j !== i)) }
+
+  function toggleParticipant(id: string) {
+    setParticipantIds(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id])
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -53,9 +81,13 @@ export function AssignmentForm({ users, issues, assets, vendors, sops, initial, 
         linkedAssetId:  form.linkedAssetId  || undefined,
         linkedVendorId: form.linkedVendorId || undefined,
         linkedSopId:    form.linkedSopId    || undefined,
+        startDate:      form.startDate      || undefined,
         dueDate:        form.dueDate        || undefined,
         description:    form.description    || undefined,
         notes:          form.notes          || undefined,
+        templateId:     form.templateId     || undefined,
+        participantIds: participantIds.length > 0 ? participantIds : undefined,
+        subtasks:       subtasks.length > 0 ? subtasks.map((t, i) => ({ title: t, sortOrder: i })) : undefined,
       }
 
       const url    = editId ? `/api/assignments/${editId}` : "/api/assignments"
@@ -122,12 +154,21 @@ export function AssignmentForm({ users, issues, assets, vendors, sops, initial, 
         </div>
       </div>
 
-      <div>
-        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Due Date</label>
-        <input
-          type="datetime-local" value={form.dueDate} onChange={set("dueDate")}
-          className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Start Date</label>
+          <input
+            type="datetime-local" value={form.startDate} onChange={set("startDate")}
+            className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Due Date</label>
+          <input
+            type="datetime-local" value={form.dueDate} onChange={set("dueDate")}
+            className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
       </div>
 
       <div className="border-t border-gray-100 dark:border-gray-700 pt-4">
@@ -170,6 +211,87 @@ export function AssignmentForm({ users, issues, assets, vendors, sops, initial, 
             </select>
           </div>
         </div>
+      </div>
+
+      {/* Template picker */}
+      {(templates ?? []).length > 0 && (
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">From Template</label>
+          <select value={form.templateId} onChange={set("templateId")}
+            className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="">None</option>
+            {(templates ?? []).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </div>
+      )}
+
+      {/* Additional participants */}
+      {!editId && users.length > 0 && (
+        <div className="border-t border-gray-100 dark:border-gray-700 pt-4">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Additional Participants</p>
+          <div className="flex flex-wrap gap-2">
+            {users.filter(u => u.id !== form.assigneeId).map(u => (
+              <button
+                key={u.id} type="button"
+                onClick={() => toggleParticipant(u.id)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                  participantIds.includes(u.id)
+                    ? "bg-blue-100 dark:bg-blue-900/40 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300"
+                    : "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-blue-300"
+                }`}
+              >
+                {u.name}
+              </button>
+            ))}
+          </div>
+          {participantIds.length > 0 && (
+            <p className="text-xs text-gray-400 mt-1">{participantIds.length} additional participant{participantIds.length !== 1 ? "s" : ""}</p>
+          )}
+        </div>
+      )}
+
+      {/* Subtask builder */}
+      {!editId && (
+        <div className="border-t border-gray-100 dark:border-gray-700 pt-4">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Checklist Items</p>
+          {subtasks.map((t, i) => (
+            <div key={i} className="flex items-center gap-2 mb-1.5">
+              <span className="flex-1 text-sm text-gray-700 dark:text-gray-300 px-3 py-1.5 bg-gray-50 dark:bg-gray-700 rounded-lg">{t}</span>
+              <button type="button" onClick={() => removeSubtask(i)} className="text-gray-400 hover:text-red-500">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+          <div className="flex gap-2 mt-1">
+            <input
+              value={newSubtask} onChange={e => setNewSubtask(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addSubtask() } }}
+              placeholder="Add checklist item..."
+              className="flex-1 px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <button type="button" onClick={addSubtask} className="px-3 py-2 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600">
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Completion requirements */}
+      <div className="border-t border-gray-100 dark:border-gray-700 pt-4 space-y-2">
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Completion Requirements</p>
+        <label className="flex items-center gap-3 cursor-pointer">
+          <input type="checkbox" checked={form.requiresCompletionNote} onChange={setCheck("requiresCompletionNote")} className="rounded" />
+          <span className="text-sm text-gray-700 dark:text-gray-300">Require completion note</span>
+        </label>
+        <label className="flex items-center gap-3 cursor-pointer">
+          <input type="checkbox" checked={form.requiresCompletionPhoto} onChange={setCheck("requiresCompletionPhoto")} className="rounded" />
+          <span className="text-sm text-gray-700 dark:text-gray-300">Require completion photo</span>
+        </label>
+        <label className="flex items-center gap-3 cursor-pointer">
+          <input type="checkbox" checked={form.approvalRequired} onChange={setCheck("approvalRequired")} className="rounded" />
+          <span className="text-sm text-gray-700 dark:text-gray-300">Require manager approval when complete</span>
+        </label>
       </div>
 
       <div>

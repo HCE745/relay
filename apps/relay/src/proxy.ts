@@ -58,6 +58,10 @@ const PUBLIC_PATHS = [
   // (relay-employee-session), not the standard admin session cookie.
   // The dashboard page handles its own auth check via /api/auth/me.
   "/kiosk",
+  // Terminal reporting interface — session auth handled inside the route
+  "/terminal",
+  // External Device Reporting API — uses bearer token auth, not session cookies
+  "/api/ext/v1",
 ]
 
 // Authenticated but bypass onboarding/billing guards

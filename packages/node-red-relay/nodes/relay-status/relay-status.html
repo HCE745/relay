@@ -1,0 +1,46 @@
+<script type="text/javascript">
+  RED.nodes.registerType("relay-status", {
+    category: "Relay",
+    color: "#3B82F6",
+    defaults: {
+      name: { value: "" },
+      relayConfig: { value: "", type: "relay-config", required: true },
+      interval: { value: "60", validate: RED.validators.number() },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: "relay-icon.svg",
+    paletteLabel: "relay status",
+    label: function () {
+      return this.name || "relay status";
+    },
+  });
+</script>
+
+<script type="text/html" data-template-name="relay-status">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name" />
+  </div>
+  <div class="form-row">
+    <label for="node-input-relayConfig"><i class="fa fa-cog"></i> Config</label>
+    <input type="text" id="node-input-relayConfig" />
+  </div>
+  <div class="form-row">
+    <label for="node-input-interval"><i class="fa fa-clock-o"></i> Interval (s)</label>
+    <input type="number" id="node-input-interval" min="10" max="3600" />
+  </div>
+  <div class="form-tips">
+    Polls Relay for open issues on the configured interval. Send any message to trigger an immediate poll.
+    <br/><i>Note: Issue read API is not yet available; this node currently returns stub data.</i>
+  </div>
+</script>
+
+<script type="text/html" data-help-name="relay-status">
+  <p>Polls <a href="https://app.getrelay.software">Relay</a> for open issues.</p>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>Issue list from Relay (stubbed until Issues read API is available)</dd>
+  </dl>
+</script>

@@ -1,0 +1,60 @@
+{
+  "deviceToken": "REPLACE_WITH_YOUR_DEVICE_TOKEN",
+  "apiUrl": "https://app.getrelay.software",
+  "port": 3000,
+  "dedup": { "windowSeconds": 60 },
+  "protocols": {
+    "mqtt": {
+      "brokerUrl": "mqtt://192.168.1.100:1883",
+      "clientId": "relay-gateway-001",
+      "username": "",
+      "password": "",
+      "subscriptions": [
+        {
+          "topic": "factory/+/fault",
+          "qos": 1,
+          "mappings": [
+            {
+              "match": { "value": { "$ne": 0 } },
+              "issue": {
+                "title": "Equipment fault on {$topic[1]}",
+                "category": "EQUIPMENT_BREAKDOWN",
+                "priority": "HIGH",
+                "idempotencyWindow": 300
+              }
+            }
+          ]
+        },
+        {
+          "topic": "factory/+/maintenance",
+          "qos": 1,
+          "mappings": [
+            {
+              "match": { "value": { "$eq": 1 } },
+              "issue": {
+                "title": "Maintenance request: {$topic[1]}",
+                "category": "MAINTENANCE",
+                "priority": "MEDIUM",
+                "idempotencyWindow": 600
+              }
+            }
+          ]
+        },
+        {
+          "topic": "andon/+/call",
+          "qos": 1,
+          "mappings": [
+            {
+              "issue": {
+                "title": "Andon call from {$topic[1]}",
+                "category": "GENERAL",
+                "priority": "HIGH",
+                "idempotencyWindow": 60
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

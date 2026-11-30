@@ -1,0 +1,52 @@
+{
+  "deviceToken": "REPLACE_WITH_YOUR_DEVICE_TOKEN",
+  "apiUrl": "https://app.getrelay.software",
+  "port": 3000,
+  "protocols": {
+    "modbus": [
+      {
+        "host": "192.168.1.60",
+        "port": 502,
+        "unitId": 1,
+        "registers": [
+          {
+            "address": 40001,
+            "type": "holding",
+            "length": 1,
+            "displayName": "Line 1 Fault Status",
+            "pollInterval": 1000,
+            "mappings": [
+              {
+                "match": { "value": { "$gt": 0 } },
+                "issue": {
+                  "title": "PLC fault on Line 1 (register 40001 = {value})",
+                  "category": "EQUIPMENT_BREAKDOWN",
+                  "priority": "HIGH",
+                  "idempotencyWindow": 300
+                }
+              }
+            ]
+          },
+          {
+            "address": 10001,
+            "type": "coil",
+            "length": 1,
+            "displayName": "Emergency Stop",
+            "pollInterval": 500,
+            "mappings": [
+              {
+                "match": { "value": 1 },
+                "issue": {
+                  "title": "Emergency stop activated",
+                  "category": "SAFETY",
+                  "priority": "CRITICAL",
+                  "idempotencyWindow": 60
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

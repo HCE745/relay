@@ -1,0 +1,92 @@
+<script type="text/javascript">
+  RED.nodes.registerType("relay-report", {
+    category: "Relay",
+    color: "#3B82F6",
+    defaults: {
+      name: { value: "" },
+      relayConfig: { value: "", type: "relay-config", required: true },
+      title: { value: "" },
+      category: { value: "GENERAL" },
+      priority: { value: "MEDIUM" },
+    },
+    inputs: 1,
+    outputs: 2,
+    outputLabels: ["success", "error"],
+    icon: "relay-icon.svg",
+    paletteLabel: "relay report",
+    label: function () {
+      return this.name || "relay report";
+    },
+    oneditprepare: function () {
+      // Show/hide title field hint
+    },
+  });
+</script>
+
+<script type="text/html" data-template-name="relay-report">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name" placeholder="Report to Relay" />
+  </div>
+  <div class="form-row">
+    <label for="node-input-relayConfig"><i class="fa fa-cog"></i> Config</label>
+    <input type="text" id="node-input-relayConfig" />
+  </div>
+  <div class="form-row">
+    <label for="node-input-title"><i class="fa fa-pencil"></i> Default Title</label>
+    <input type="text" id="node-input-title" placeholder="Overridden by msg.payload.title or msg.topic" />
+  </div>
+  <div class="form-row">
+    <label for="node-input-category"><i class="fa fa-list"></i> Category</label>
+    <select id="node-input-category">
+      <option value="EQUIPMENT_BREAKDOWN">Equipment Breakdown</option>
+      <option value="MAINTENANCE">Maintenance</option>
+      <option value="SAFETY">Safety</option>
+      <option value="SUPPLY_SHORTAGE">Supply Shortage</option>
+      <option value="GENERAL" selected>General</option>
+      <option value="FACILITY">Facility</option>
+      <option value="VEHICLE">Vehicle</option>
+      <option value="EMPLOYEE">Employee</option>
+      <option value="INJURY">Injury</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label for="node-input-priority"><i class="fa fa-exclamation-circle"></i> Priority</label>
+    <select id="node-input-priority">
+      <option value="LOW">Low</option>
+      <option value="MEDIUM" selected>Medium</option>
+      <option value="HIGH">High</option>
+      <option value="CRITICAL">Critical</option>
+    </select>
+  </div>
+  <div class="form-tips">
+    <b>Input msg properties override defaults:</b><br/>
+    <code>msg.payload.title</code> or <code>msg.topic</code> — issue title (required)<br/>
+    <code>msg.payload.category</code> — overrides Category<br/>
+    <code>msg.payload.priority</code> — overrides Priority<br/>
+    <code>msg.payload.description</code> — optional description<br/>
+    <code>msg.payload.idempotencyKey</code> — dedup key (auto-generated from msg._msgid if omitted)
+  </div>
+</script>
+
+<script type="text/html" data-help-name="relay-report">
+  <p>Reports an issue to the <a href="https://app.getrelay.software">Relay</a> platform.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload.title <span class="property-type">string</span></dt>
+    <dd>Issue title (required, or use msg.topic)</dd>
+    <dt>payload.category <span class="property-type">string</span></dt>
+    <dd>EQUIPMENT_BREAKDOWN | MAINTENANCE | SAFETY | GENERAL | ...</dd>
+    <dt>payload.priority <span class="property-type">string</span></dt>
+    <dd>LOW | MEDIUM | HIGH | CRITICAL</dd>
+    <dt>payload.description <span class="property-type">string</span></dt>
+    <dd>Optional longer description</dd>
+    <dt>payload.idempotencyKey <span class="property-type">string</span></dt>
+    <dd>Deduplication key (auto-generated if omitted)</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <ol class="node-ports">
+    <li>Success: <code>msg.payload</code> = <code>{ ok, issueId, duplicate }</code></li>
+    <li>Error: <code>msg.error</code> = <code>{ statusCode, message }</code></li>
+  </ol>
+</script>

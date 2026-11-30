@@ -1,0 +1,38 @@
+{
+  "name": "node-red-contrib-relay",
+  "version": "1.0.0",
+  "description": "Node-RED nodes for the Relay industrial reporting platform — create issues from any data source",
+  "keywords": [
+    "node-red",
+    "relay",
+    "industrial",
+    "manufacturing",
+    "issue-tracking",
+    "andon",
+    "mqtt",
+    "opcua"
+  ],
+  "node-red": {
+    "version": ">=3.0.0",
+    "nodes": {
+      "relay-config": "nodes/relay-config/relay-config.js",
+      "relay-report": "nodes/relay-report/relay-report.js",
+      "relay-status": "nodes/relay-status/relay-status.js"
+    }
+  },
+  "main": "nodes/relay-report/relay-report.js",
+  "scripts": {
+    "lint": "node --check nodes/**/*.js"
+  },
+  "dependencies": {
+    "axios": "1.7.9"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hce-monorepo/relay"
+  }
+}

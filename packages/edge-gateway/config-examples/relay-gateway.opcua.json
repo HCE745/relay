@@ -1,0 +1,45 @@
+{
+  "deviceToken": "REPLACE_WITH_YOUR_DEVICE_TOKEN",
+  "apiUrl": "https://app.getrelay.software",
+  "port": 3000,
+  "protocols": {
+    "opcua": {
+      "endpointUrl": "opc.tcp://192.168.1.50:4840",
+      "username": "",
+      "password": "",
+      "pollingInterval": 1000,
+      "nodes": [
+        {
+          "nodeId": "ns=2;s=Machine1.FaultCode",
+          "displayName": "Machine 1 Fault",
+          "mappings": [
+            {
+              "match": { "value": { "$ne": 0 } },
+              "issue": {
+                "title": "Machine 1 fault code {value}",
+                "category": "EQUIPMENT_BREAKDOWN",
+                "priority": "HIGH",
+                "idempotencyWindow": 300
+              }
+            }
+          ]
+        },
+        {
+          "nodeId": "ns=2;s=Machine1.MaintenanceRequest",
+          "displayName": "Machine 1 Maintenance",
+          "mappings": [
+            {
+              "match": { "value": true },
+              "issue": {
+                "title": "Maintenance requested: Machine 1",
+                "category": "MAINTENANCE",
+                "priority": "MEDIUM",
+                "idempotencyWindow": 600
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

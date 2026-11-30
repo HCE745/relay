@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "name is required" }, { status: 400 })
   }
 
-  const validTypes = ["BUTTON", "ANDON", "GATEWAY", "MES", "TIME_CLOCK", "OTHER"]
+  const validTypes = ["BUTTON", "ANDON", "GATEWAY", "MES", "OTHER"]
   const deviceType = validTypes.includes(body.deviceType ?? "") ? body.deviceType! : "OTHER"
 
   // Validate FK references belong to org

@@ -6,12 +6,11 @@ import Link from "next/link"
 import { ChevronLeft, Plus, Cpu, Trash2, Copy, Check, AlertTriangle, Loader2, ChevronDown, ChevronUp, Eye, EyeOff } from "lucide-react"
 
 const DEVICE_TYPES = [
-  { value: "BUTTON",     label: "Push Button" },
-  { value: "ANDON",      label: "Andon System" },
-  { value: "GATEWAY",    label: "Gateway / Bridge" },
-  { value: "MES",        label: "MES Adapter" },
-  { value: "TIME_CLOCK", label: "Time Clock" },
-  { value: "OTHER",      label: "Other" },
+  { value: "BUTTON",  label: "Push Button" },
+  { value: "ANDON",   label: "Andon System" },
+  { value: "GATEWAY", label: "Gateway / Bridge" },
+  { value: "MES",     label: "MES Adapter" },
+  { value: "OTHER",   label: "Other" },
 ]
 
 const CATEGORIES = [

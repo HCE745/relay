@@ -51,6 +51,8 @@ const mockDeviceU    = vi.mocked(prisma.externalDevice.update)
 const mockEventFU    = vi.mocked(prisma.externalDeviceEvent.findUnique)
 const mockEventCount = vi.mocked(prisma.externalDeviceEvent.count)
 const mockEventC     = vi.mocked(prisma.externalDeviceEvent.create)
+const mockLocFF      = vi.mocked(prisma.location.findFirst)
+const mockDeptFF     = vi.mocked(prisma.department.findFirst)
 const mockUserFF     = vi.mocked(prisma.user.findFirst)
 const mockIssueC     = vi.mocked(prisma.issue.create)
 const mockCompare    = vi.mocked(compare)
@@ -232,6 +234,90 @@ describe("POST /api/ext/v1/report", () => {
         data: expect.objectContaining({ outcome: "SUCCESS", createdIssueId: "issue-new" }),
       }),
     )
+  })
+
+  it("returns 403 for a canceled organization subscription", async () => {
+    mockDeviceFU.mockResolvedValue(
+      activeDevice({ organization: { id: ORG_ID, subscriptionStatus: "canceled" } }) as never,
+    )
+    mockCompare.mockResolvedValue(true as never)
+    const res = await reportPost(makeReq(
+      { title: "Test", idempotencyKey: "k-sub" },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    expect(res.status).toBe(403)
+  })
+
+  it("returns 400 for locationId not belonging to this org", async () => {
+    mockDeviceFU.mockResolvedValue(activeDevice() as never)
+    mockCompare.mockResolvedValue(true as never)
+    mockEventFU.mockResolvedValue(null)
+    mockEventCount.mockResolvedValue(0)
+    mockLocFF.mockResolvedValue(null) // cross-org location not found
+
+    const res = await reportPost(makeReq(
+      { title: "Spill", idempotencyKey: "k-loc-iso", locationId: "other-org-location-id" },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    expect(res.status).toBe(400)
+    const body = await res.json()
+    expect(body.error).toMatch(/locationId/i)
+  })
+
+  it("returns 400 for departmentId not belonging to this org", async () => {
+    mockDeviceFU.mockResolvedValue(activeDevice() as never)
+    mockCompare.mockResolvedValue(true as never)
+    mockEventFU.mockResolvedValue(null)
+    mockEventCount.mockResolvedValue(0)
+    mockLocFF.mockResolvedValue({ id: "loc-1" } as never) // location passes
+    mockDeptFF.mockResolvedValue(null) // cross-org department not found
+
+    const res = await reportPost(makeReq(
+      {
+        title: "Test", idempotencyKey: "k-dept-iso",
+        locationId: "valid-loc", departmentId: "other-org-dept-id",
+      },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    expect(res.status).toBe(400)
+    const body = await res.json()
+    expect(body.error).toMatch(/departmentId/i)
+  })
+
+  it("does not treat same idempotencyKey on a different device as duplicate", async () => {
+    // device2 has no prior event with this key → should proceed, not return duplicate
+    const device2 = activeDevice({ id: "ext-dev-id-2", tokenHash: "hashed-token-2" })
+    mockDeviceFU.mockResolvedValue(device2 as never)
+    mockCompare.mockResolvedValue(true as never)
+    mockEventFU.mockResolvedValue(null) // device2 has no prior event
+    mockEventCount.mockResolvedValue(0)
+    mockUserFF.mockResolvedValue({ id: ADMIN_ID } as never)
+    mockIssueC.mockResolvedValue({ id: "issue-dev2" } as never)
+    mockEventC.mockResolvedValue({} as never)
+
+    const res = await reportPost(makeReq(
+      { title: "Device 2 report", idempotencyKey: "shared-key-across-devices" },
+      { authorization: `Bearer different-token` },
+    ))
+    expect(res.status).toBe(201)
+    const body = await res.json()
+    expect(body.duplicate).toBeUndefined()
+  })
+
+  it("allows all categories when permittedCategories is empty", async () => {
+    mockDeviceFU.mockResolvedValue(activeDevice({ permittedCategories: [] }) as never)
+    mockCompare.mockResolvedValue(true as never)
+    mockEventFU.mockResolvedValue(null)
+    mockEventCount.mockResolvedValue(0)
+    mockUserFF.mockResolvedValue({ id: ADMIN_ID } as never)
+    mockIssueC.mockResolvedValue({ id: "issue-any-cat" } as never)
+    mockEventC.mockResolvedValue({} as never)
+
+    const res = await reportPost(makeReq(
+      { title: "Any category", category: "INJURY", idempotencyKey: "k-empty-cats" },
+      { authorization: `Bearer ${RAW_TOKEN}` },
+    ))
+    expect(res.status).toBe(201)
   })
 
   it("accepts token via Idempotency-Key header", async () => {

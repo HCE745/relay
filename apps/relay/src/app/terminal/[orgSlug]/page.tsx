@@ -5,16 +5,20 @@
 // Pro-face GP4000, mapp View, Weintek EasyBuilder).
 //
 // Characteristics:
-//   - No client-side framework dependency; plain HTML form with minimal JS
-//   - Works in legacy embedded browsers (IE11-class Trident, old WebKit)
-//   - No popups, no dialogs, no session storage, no service worker
+//   - No client-side framework dependency; plain HTML form with XMLHttpRequest
+//   - Compatible with IE9+ (Trident/MSHTML) and modern WebKit/Chromium browsers
+//   - No fetch(), no Promises, no popups, no service worker
 //   - Iframe-embeddable: no X-Frame-Options / CSP frame-ancestors restriction from this page
-//   - POST submits to /api/issues via authenticated session (employee must be logged in),
-//     OR uses an external device token if configured via URL param ?token=<raw>
-//   - Minimal JS: form submit only, no React, no bundled JS required
+//   - POST submits to /api/issues via authenticated session (employee must be logged in)
+//   - ?compact=1 removes the description textarea for small HMI panels
 //
-// URL: /terminal/[orgSlug]?token=<device-token>  (device mode, no login required)
-//      /terminal/[orgSlug]                        (session mode, employee must be logged in)
+// URL: /terminal/[orgSlug]          (session mode — requires employee login cookie)
+//      /terminal/[orgSlug]?compact=1 (compact variant for small displays)
+//
+// NOTE: Device-authenticated mode (submitting without an employee session) is not
+// yet implemented. Direct device token injection via URL parameters is specifically
+// excluded to prevent credential exposure in logs and browser history. See the
+// External Device API (/api/ext/v1/report) for device-authenticated reporting.
 //
 // IMPORTANT: This interface is for issue reporting only. It is NOT an emergency
 // notification system, safety interlock, or replacement for required industrial
@@ -25,12 +29,12 @@ import { prisma } from "@/lib/prisma"
 
 interface PageProps {
   params: Promise<{ orgSlug: string }>
-  searchParams: Promise<{ token?: string; compact?: string }>
+  searchParams: Promise<{ compact?: string }>
 }
 
 export default async function TerminalPage({ params, searchParams }: PageProps) {
   const { orgSlug } = await params
-  const { token: rawToken, compact } = await searchParams
+  const { compact } = await searchParams
 
   const org = await prisma.organization.findUnique({
     where: { slug: orgSlug },
@@ -210,73 +214,64 @@ export default async function TerminalPage({ params, searchParams }: PageProps) 
 
         <script dangerouslySetInnerHTML={{ __html: `
 (function() {
-  var form = document.getElementById('form');
-  var btn  = document.getElementById('submit-btn');
+  var form     = document.getElementById('form');
+  var btn      = document.getElementById('submit-btn');
   var statusEl = document.getElementById('status');
-  var token = ${rawToken ? JSON.stringify(rawToken) : "null"};
-  var orgSlug = ${JSON.stringify(orgSlug)};
 
   function showStatus(msg, isError) {
     statusEl.textContent = msg;
-    statusEl.className = isError ? 'err' : 'ok';
+    statusEl.className   = isError ? 'err' : 'ok';
     statusEl.style.display = 'block';
-  }
-
-  function uuid() {
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-      var r = Math.random() * 16 | 0;
-      return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
-    });
   }
 
   form.addEventListener('submit', function(e) {
     e.preventDefault();
-    var title = document.getElementById('title').value.trim();
+    var title    = document.getElementById('title').value.trim();
     var category = document.getElementById('category').value;
-    var descEl = document.getElementById('description');
+    var descEl   = document.getElementById('description');
     var description = descEl ? descEl.value.trim() : '';
 
     if (!title) { showStatus('Title is required.', true); return; }
 
-    btn.disabled = true;
+    btn.disabled    = true;
     btn.textContent = 'Submitting…';
     statusEl.style.display = 'none';
 
-    var url, headers, body;
-    if (token) {
-      url = '/api/ext/v1/report';
-      headers = {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + token,
-        'Idempotency-Key': uuid(),
-      };
-      body = JSON.stringify({ title: title, category: category, description: description || undefined });
-    } else {
-      url = '/api/issues';
-      headers = { 'Content-Type': 'application/json' };
-      body = JSON.stringify({ title: title, category: category, description: description || undefined });
-    }
+    var payload = JSON.stringify({
+      title:       title,
+      category:    category,
+      description: description || undefined,
+    });
 
-    fetch(url, { method: 'POST', headers: headers, body: body })
-      .then(function(r) {
-        return r.json().then(function(d) { return { ok: r.ok, status: r.status, data: d }; });
-      })
-      .then(function(result) {
-        if (result.ok) {
-          showStatus('Issue reported. Thank you.', false);
-          form.reset();
-        } else {
-          var msg = (result.data && result.data.error) ? result.data.error : 'Submission failed. Please try again.';
-          showStatus(msg, true);
-        }
-      })
-      .catch(function() {
-        showStatus('Network error. Please check your connection.', true);
-      })
-      .finally(function() {
-        btn.disabled = false;
-        btn.textContent = 'Submit Issue';
-      });
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/issues');
+    xhr.setRequestHeader('Content-Type', 'application/json');
+
+    xhr.onreadystatechange = function() {
+      if (xhr.readyState !== 4) return;
+      btn.disabled    = false;
+      btn.textContent = 'Submit Issue';
+      var ok = xhr.status >= 200 && xhr.status < 300;
+      if (ok) {
+        showStatus('Issue reported. Thank you.', false);
+        form.reset();
+      } else {
+        var msg = 'Submission failed. Please try again.';
+        try {
+          var d = JSON.parse(xhr.responseText);
+          if (d && d.error) msg = d.error;
+        } catch (ex) {}
+        showStatus(msg, true);
+      }
+    };
+
+    xhr.onerror = function() {
+      btn.disabled    = false;
+      btn.textContent = 'Submit Issue';
+      showStatus('Network error. Please check your connection.', true);
+    };
+
+    xhr.send(payload);
   });
 })();
         ` }} />

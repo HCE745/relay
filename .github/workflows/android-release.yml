@@ -207,12 +207,16 @@ jobs:
           FNAME="relay-android-${VERSION}.apk"
 
           # Create bucket (idempotent)
-          HTTP=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+          BUCKET_RESP=$(curl -s -w "\n%{http_code}" -X POST \
             "${SUPABASE_URL}/storage/v1/bucket" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "Content-Type: application/json" \
             -d '{"id":"integration-packages","name":"integration-packages","public":false}')
-          [ "$HTTP" = "200" ] || [ "$HTTP" = "409" ] || [ "$HTTP" = "400" ] || { echo "Bucket error: HTTP $HTTP"; exit 1; }
+          HTTP=$(echo "$BUCKET_RESP" | tail -1)
+          BODY=$(echo "$BUCKET_RESP" | head -1)
+          [ "$HTTP" = "200" ] || [ "$HTTP" = "409" ] || \
+            { [ "$HTTP" = "400" ] && echo "$BODY" | grep -q "BucketAlreadyExists"; } || \
+            { echo "Bucket error: HTTP $HTTP | $BODY"; exit 1; }
           echo "Bucket ready"
 
           # Upload APK

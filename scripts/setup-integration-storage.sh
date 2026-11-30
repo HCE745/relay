@@ -108,6 +108,13 @@ upload_file \
   "application/gzip"
 
 echo ""
+echo "=== Android APK ==="
+upload_file \
+  "${REPO_ROOT}/apps/relay/android/dist/relay-android-1.0.3.apk" \
+  "stable/android-apk/relay-android-1.0.3.apk" \
+  "application/vnd.android.package-archive"
+
+echo ""
 echo "=== Checksums ==="
 # Upload sha256 checksum files alongside each package
 for DIST_DIR in \

@@ -59,6 +59,13 @@ const PACKAGE_REGISTRY: Record<string, PackageMeta> = {
     sha256: "b00f4b0a0b88c150a270cfadd32bb5e669eaf72d7c223b8ead1eb3ebdade828f",
     releaseNotes: "relay-config, relay-report (2 outputs), relay-status (heartbeat) nodes.",
   },
+  "android-apk": {
+    filename: "relay-android-1.0.3.apk",
+    version: "1.0.3",
+    channel: "stable",
+    sha256: "4d327646149a05562f7509f81dd7ee538a367b330f04c85d8a72c323cfde68e4",
+    releaseNotes: "NFC badge scan, mobile reporting. versionCode 5. Direct APK — no Play Store required. Signed with the same certificate as all prior releases.",
+  },
 }
 
 interface RouteParams {

@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next"
 import { Geist, Manrope } from "next/font/google"
+import { Suspense } from "react"
 import { Toaster } from "sonner"
 import { NativeScannerInit } from "@/components/native-scanner-init"
+import { WebsiteTracker } from "@/components/website-tracker"
 import "./globals.css"
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist" })
@@ -38,6 +40,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="h-full bg-gray-50 font-sans antialiased">
         <NativeScannerInit />
+        <Suspense fallback={null}>
+          <WebsiteTracker />
+        </Suspense>
         {children}
         <Toaster
           position="bottom-right"

@@ -4389,6 +4389,40 @@ model StagedCredential {
   @@index([organizationId])
 }
 
+// ── Website Visitor Analytics (Migration 0080) ───────────────────────────────
+// Pseudonymous first-party page view record. No raw IP stored.
+// visitorId = sha256(ip + ua + calendar-date) — rotates daily, never persisted IP
+// sessionId = sha256(ip + ua + hour-bucket) — expires on new 1-hour window
+model WebsiteVisit {
+  id             String   @id @default(cuid())
+  visitorId      String   // daily-rotating pseudonymous hash
+  sessionId      String   // hourly session hash
+  page           String   // normalized pathname e.g. "/demo"
+  referrer       String?  // referring domain only (privacy)
+  utmSource      String?
+  utmMedium      String?
+  utmCampaign    String?
+  utmContent     String?
+  utmTerm        String?
+  country        String?  // 2-letter ISO from Vercel geo header
+  region         String?  // region code
+  city           String?
+  deviceType     String?  // "mobile" | "tablet" | "desktop"
+  browser        String?  // "Chrome" | "Firefox" | "Safari" | "Edge" | "Other"
+  trackingToken  String?  // relay_track cookie value → links to LinkClick if set
+  orgHint        String?  // ISP/ASN org name (may be carrier, not company)
+  isBot          Boolean  @default(false)
+  isDemoPage     Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([visitorId])
+  @@index([sessionId])
+  @@index([createdAt])
+  @@index([page, createdAt])
+  @@index([trackingToken])
+  @@index([country, createdAt])
+}
+
 // ── Industrial / External Device Models (Migration 0077) ──────────────────────
 
 // External devices (Andon buttons, gateway boxes, MES adapters, time clocks, etc.)

@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Relay Faceplate Library — FactoryTalk View Site Edition
+  Compatible with: FT View SE 11.0+
+
+  Installation:
+    1. In FT View Studio SE, navigate to the Global Objects library.
+    2. Import this library file.
+    3. Drag Relay_RequestFaceplate onto any display.
+    4. For each instance, set the TagPrefix connection property to the base
+       tag path, e.g. "[Controller_Shortcut]".
+
+  Tag path convention:
+    {TagPrefix}RelayMachineDown    - BOOL
+    {TagPrefix}RelayMaintenance    - BOOL
+    {TagPrefix}RelayQuality        - BOOL
+    {TagPrefix}RelayMaterials      - BOOL
+    {TagPrefix}RelaySupervisor     - BOOL
+    {TagPrefix}RelayGatewayActive  - BOOL (optional watchdog)
+
+  For multi-area installations, use separate tag prefixes per work cell, e.g.:
+    "[Cell1_SLC]"  or  "[Cell2_CLX]"
+-->
+<FaceplateLibrary Version="11.0" Author="Relay Edge Gateway">
+
+  <Faceplate Name="Relay_RequestFaceplate"
+             Width="480" Height="320"
+             Description="One-touch Relay request buttons — connect TagPrefix to controller shortcut">
+
+    <Background Color="#1E293B" Border="#334155" BorderWidth="1" CornerRadius="10"/>
+
+    <Label Text="RELAY REQUEST PANEL"
+           Left="16" Top="12" Width="448" Height="20"
+           Font="Tahoma,10,Bold" Color="#94A3B8" Alignment="Center"/>
+
+    <!-- Machine Down row -->
+    <Button Caption="⬛  MACHINE DOWN"
+            Left="16" Top="40" Width="448" Height="60"
+            Font="Tahoma,16,Bold" TextColor="#FFFFFF"
+            NormalColor="#991B1B" PressedColor="#7F1D1D"
+            BorderColor="#DC2626" CornerRadius="6"
+            Tag="%{TagPrefix}RelayMachineDown" TagValue="1"/>
+
+    <!-- Middle row: Maintenance + Quality -->
+    <Button Caption="🔧 Maintenance"
+            Left="16" Top="112" Width="216" Height="56"
+            Font="Tahoma,13,Bold" TextColor="#FFFFFF"
+            NormalColor="#92400E" PressedColor="#78350F"
+            BorderColor="#D97706" CornerRadius="6"
+            Tag="%{TagPrefix}RelayMaintenance" TagValue="1"/>
+
+    <Button Caption="🔍 Quality"
+            Left="248" Top="112" Width="216" Height="56"
+            Font="Tahoma,13,Bold" TextColor="#FFFFFF"
+            NormalColor="#4C1D95" PressedColor="#3B0764"
+            BorderColor="#7C3AED" CornerRadius="6"
+            Tag="%{TagPrefix}RelayQuality" TagValue="1"/>
+
+    <!-- Bottom row: Materials + Supervisor -->
+    <Button Caption="📦 Materials"
+            Left="16" Top="180" Width="216" Height="56"
+            Font="Tahoma,13,Bold" TextColor="#FFFFFF"
+            NormalColor="#1E3A5F" PressedColor="#172554"
+            BorderColor="#2563EB" CornerRadius="6"
+            Tag="%{TagPrefix}RelayMaterials" TagValue="1"/>
+
+    <Button Caption="👷 Supervisor"
+            Left="248" Top="180" Width="216" Height="56"
+            Font="Tahoma,13,Bold" TextColor="#FFFFFF"
+            NormalColor="#134E4A" PressedColor="#0F3A36"
+            BorderColor="#0891B2" CornerRadius="6"
+            Tag="%{TagPrefix}RelaySupervisor" TagValue="1"/>
+
+    <!-- Gateway status row -->
+    <Indicator Shape="Circle" Width="14" Height="14"
+               Left="16" Top="248" OnColor="#22C55E" OffColor="#EF4444"
+               Tag="%{TagPrefix}RelayGatewayActive"/>
+    <Label Text="Gateway" Left="36" Top="246" Width="80" Height="18"
+           Font="Tahoma,9,Normal" Color="#6B7280"/>
+
+    <Label Text="Relay: operational communication only. NOT a safety system."
+           Left="16" Top="296" Width="448" Height="16"
+           Font="Tahoma,8,Normal" Color="#6B7280" Alignment="Center"/>
+
+  </Faceplate>
+
+</FaceplateLibrary>

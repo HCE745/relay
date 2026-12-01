@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Relay View — PanelView 5000 (Studio 5000 View Designer)
+  Compatible with: Studio 5000 View Designer 5.0+, PanelView 5310 / 5510
+
+  Installation:
+    1. Open your View Designer project in Studio 5000 View Designer.
+    2. Right-click Views → Import → select this .vpd file.
+    3. The view "Relay_Requests" is added to your project.
+    4. Open the view, verify tag bindings, and add navigation from your main view.
+    5. Download the updated runtime to the PanelView terminal.
+
+  PanelView 5000 uses Studio 5000 View Designer (.vpd/.vpx/.mer format).
+  Tags are bound to Controller Tags via the View Designer tag browser.
+
+  Required Controller Tags (ControlLogix / CompactLogix):
+    RelayMachineDown   - BOOL
+    RelayMaintenance   - BOOL
+    RelayQuality       - BOOL
+    RelayMaterials     - BOOL
+    RelaySupervisor    - BOOL
+    RelaySafety        - BOOL
+    RelayGatewayActive - BOOL (optional, your PLC watchdog logic)
+
+  Tag definitions and sample ladder rung: see RELAY_TagList.L5X (ftview-me package).
+
+  MANUFACTURER-DEPENDENT STEP:
+    Studio 5000 View Designer uses a proprietary binary project format (.vpx) for
+    compilation. This .vpd XML source file contains all graphical and tag-binding
+    information and can be compiled by Studio 5000 View Designer 5.0+.
+    Import this file and compile in View Designer to produce the .vpx runtime project.
+    A View Designer license is required for compilation.
+-->
+<ViewDesignerProject SchemaVersion="5.0" TargetTerminal="PV5310_PV5510">
+  <View Name="Relay_Requests"
+        Width="1024" Height="768"
+        BackgroundColor="#0F172A"
+        Description="Relay one-touch request panel">
+
+    <!-- Header band -->
+    <Rectangle Left="0" Top="0" Width="1024" Height="72"
+               Fill="#1E293B" Stroke="none"/>
+    <Label Left="24" Top="16" Width="600" Height="40"
+           Text="RELAY — Machine Request Panel"
+           Font="Segoe UI,24,Bold" TextColor="#F9FAFB"/>
+
+    <!-- Gateway status indicator -->
+    <StatusIndicator Left="940" Top="24" Width="24" Height="24"
+                     Shape="Circle" OnColor="#22C55E" OffColor="#EF4444"
+                     TagBinding="RelayGatewayActive"/>
+    <Label Left="910" Top="52" Width="80" Height="16"
+           Text="Gateway" Font="Segoe UI,10,Normal" TextColor="#94A3B8"
+           Alignment="Center"/>
+
+    <!-- Machine Down — large prominent button -->
+    <Button Left="24" Top="96" Width="976" Height="120"
+            Text="⬛  MACHINE DOWN"
+            Font="Segoe UI,32,Bold" TextColor="#FFFFFF"
+            NormalFill="#991B1B" PressedFill="#7F1D1D"
+            Stroke="#DC2626" StrokeWidth="3" CornerRadius="12"
+            TagBinding="RelayMachineDown" WriteValue="1" TriggerOnPress="True"/>
+
+    <!-- Row 2: Maintenance + Quality -->
+    <Button Left="24" Top="236" Width="472" Height="120"
+            Text="🔧  Maintenance"
+            Font="Segoe UI,22,Bold" TextColor="#FFFFFF"
+            NormalFill="#92400E" PressedFill="#78350F"
+            Stroke="#D97706" StrokeWidth="2" CornerRadius="12"
+            TagBinding="RelayMaintenance" WriteValue="1" TriggerOnPress="True"/>
+    <Button Left="528" Top="236" Width="472" Height="120"
+            Text="🔍  Quality Issue"
+            Font="Segoe UI,22,Bold" TextColor="#FFFFFF"
+            NormalFill="#4C1D95" PressedFill="#3B0764"
+            Stroke="#7C3AED" StrokeWidth="2" CornerRadius="12"
+            TagBinding="RelayQuality" WriteValue="1" TriggerOnPress="True"/>
+
+    <!-- Row 3: Materials + Supervisor -->
+    <Button Left="24" Top="376" Width="472" Height="120"
+            Text="📦  Materials / Parts"
+            Font="Segoe UI,22,Bold" TextColor="#FFFFFF"
+            NormalFill="#1E3A5F" PressedFill="#172554"
+            Stroke="#2563EB" StrokeWidth="2" CornerRadius="12"
+            TagBinding="RelayMaterials" WriteValue="1" TriggerOnPress="True"/>
+    <Button Left="528" Top="376" Width="472" Height="120"
+            Text="👷  Supervisor"
+            Font="Segoe UI,22,Bold" TextColor="#FFFFFF"
+            NormalFill="#134E4A" PressedFill="#0F3A36"
+            Stroke="#0891B2" StrokeWidth="2" CornerRadius="12"
+            TagBinding="RelaySupervisor" WriteValue="1" TriggerOnPress="True"/>
+
+    <!-- Safety (narrower, with disclaimer) -->
+    <Button Left="24" Top="516" Width="976" Height="80"
+            Text="⚠️  Safety Concern (non-emergency communication only — NOT a safety system)"
+            Font="Segoe UI,16,Bold" TextColor="#FEF3C7"
+            NormalFill="#451A03" PressedFill="#3A1500"
+            Stroke="#B45309" StrokeWidth="2" CornerRadius="12"
+            TagBinding="RelaySafety" WriteValue="1" TriggerOnPress="True"/>
+
+    <!-- Back navigation -->
+    <Button Left="24" Top="624" Width="140" Height="48"
+            Text="◀ Back" Font="Segoe UI,14,Normal" TextColor="#94A3B8"
+            NormalFill="#1F2937" Stroke="#374151" CornerRadius="8"
+            Action="NavigateTo" Target="Main"/>
+
+    <!-- Footer -->
+    <Label Left="24" Top="696" Width="976" Height="20"
+           Text="Relay is for operational communication only. This panel is NOT a replacement for emergency stops, safety systems, or SIL-rated circuits."
+           Font="Segoe UI,10,Normal" TextColor="#6B7280" Alignment="Center"/>
+
+  </View>
+</ViewDesignerProject>

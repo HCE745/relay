@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Relay Screen — PanelView 800 (Connected Components Workbench)
+  Compatible with: CCW 13.0+, PanelView 800 (2711R series), 320×240 or 480×272
+
+  Installation:
+    1. Open your CCW project.
+    2. File → Import → HMI Screen → select this file.
+    3. The screen "Relay_Requests" is imported into your project.
+    4. Add navigation to this screen from your main menu.
+    5. Verify tag connections point to your Micro800 or MicroLogix controller.
+
+  Tag mappings (Micro800 / MicroLogix):
+    _IO_EM_DO_00  — example output tag; map to your tag names
+    RelayMachineDown   - BOOL  (Micro800: global variable)
+    RelayMaintenance   - BOOL
+    RelayQuality       - BOOL
+    RelayMaterials     - BOOL
+    RelaySupervisor    - BOOL
+
+  For MicroLogix 1100/1400 controllers using PV800 via EtherNet/IP:
+    Use the data file mapping in relay-gateway.json under "ethernetip" (CIP).
+    MicroLogix 1400 supports limited CIP messaging; verify firmware compatibility.
+    MicroLogix 1000 and earlier: use the local HMI interface via gateway web UI
+    (see integration guide, Section 3).
+
+  IMPORTANT — This file uses the CCW XML display format. It is a source-complete
+  template. Import it into Connected Components Workbench 13.0+ to generate the
+  runtime-compatible .mer or .apa project file. No proprietary runtime tool is
+  needed to read this XML source.
+-->
+<CCWProject SchemaVersion="1" ProductFamily="PV800">
+  <HMIScreen Name="Relay_Requests" Width="480" Height="272" BackColor="#0F172A">
+
+    <!-- Header -->
+    <Rectangle Left="0" Top="0" Width="480" Height="40"
+               FillColor="#1E293B" BorderWidth="0"/>
+    <StaticText Left="8" Top="10" Width="300" Height="22"
+                Text="RELAY REQUESTS"
+                Font="Arial,13,Bold" Color="#F9FAFB"/>
+    <Indicator Left="444" Top="12" Width="16" Height="16"
+               Shape="Ellipse" OnColor="#22C55E" OffColor="#6B7280"
+               Tag="RelayGatewayActive"/>
+    <StaticText Left="414" Top="30" Width="58" Height="10"
+                Text="Gateway" Font="Arial,7,Normal" Color="#94A3B8" Align="Center"/>
+
+    <!-- Machine Down — full width, prominent -->
+    <Button Left="8" Top="48" Width="464" Height="52"
+            Text="⬛  MACHINE DOWN"
+            Font="Arial,15,Bold" TextColor="#FFFFFF"
+            FillColor="#991B1B" PressedColor="#7F1D1D"
+            BorderColor="#DC2626" BorderWidth="2" CornerRadius="4"
+            Action="WriteBit" Tag="RelayMachineDown" Value="1"/>
+
+    <!-- Row 2 -->
+    <Button Left="8" Top="108" Width="228" Height="44"
+            Text="🔧 Maintenance"
+            Font="Arial,12,Bold" TextColor="#FFFFFF"
+            FillColor="#92400E" PressedColor="#78350F"
+            BorderColor="#D97706" BorderWidth="1" CornerRadius="4"
+            Action="WriteBit" Tag="RelayMaintenance" Value="1"/>
+    <Button Left="244" Top="108" Width="228" Height="44"
+            Text="🔍 Quality"
+            Font="Arial,12,Bold" TextColor="#FFFFFF"
+            FillColor="#4C1D95" PressedColor="#3B0764"
+            BorderColor="#7C3AED" BorderWidth="1" CornerRadius="4"
+            Action="WriteBit" Tag="RelayQuality" Value="1"/>
+
+    <!-- Row 3 -->
+    <Button Left="8" Top="160" Width="228" Height="44"
+            Text="📦 Materials"
+            Font="Arial,12,Bold" TextColor="#FFFFFF"
+            FillColor="#1E3A5F" PressedColor="#172554"
+            BorderColor="#2563EB" BorderWidth="1" CornerRadius="4"
+            Action="WriteBit" Tag="RelayMaterials" Value="1"/>
+    <Button Left="244" Top="160" Width="228" Height="44"
+            Text="👷 Supervisor"
+            Font="Arial,12,Bold" TextColor="#FFFFFF"
+            FillColor="#134E4A" PressedColor="#0F3A36"
+            BorderColor="#0891B2" BorderWidth="1" CornerRadius="4"
+            Action="WriteBit" Tag="RelaySupervisor" Value="1"/>
+
+    <!-- Footer disclaimer -->
+    <StaticText Left="8" Top="212" Width="464" Height="12"
+                Text="Operational communication only. NOT a replacement for emergency alarms or safety systems."
+                Font="Arial,7,Normal" Color="#6B7280" Align="Center"/>
+
+    <!-- Back button -->
+    <Button Left="8" Top="230" Width="80" Height="30"
+            Text="◀ Back" Font="Arial,10,Normal" TextColor="#94A3B8"
+            FillColor="#1F2937" BorderColor="#374151" CornerRadius="4"
+            Action="GotoScreen" Target="Main"/>
+
+  </HMIScreen>
+</CCWProject>

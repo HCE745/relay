@@ -71,6 +71,43 @@ export interface MtConnectConfig {
   mappings: MappingRule[]
 }
 
+/** A single tag to read from an EtherNet/IP (Logix-class) controller. */
+export interface EtherNetIpTag {
+  /** Tag name as defined in the PLC program (e.g. "MachineFaultBit", "ConveyorSpeed"). */
+  name: string
+  displayName?: string
+  /** Poll interval in milliseconds. Default: controller-level pollInterval or 1000. */
+  pollInterval?: number
+  mappings: MappingRule[]
+}
+
+/**
+ * A single Allen-Bradley controller to connect to.
+ * Supports ControlLogix, CompactLogix, and Micro800 via CIP symbolic tag reads.
+ *
+ * SLC 500, MicroLogix 1000/1100/1400, and PLC-5 use the PCCC protocol which
+ * is not supported by the ethernet-ip library.  For those controllers, use
+ * the Modbus TCP gateway module in the chassis if one is available, or the
+ * local HMI interface (Section 3 of the integration guide) for operator-
+ * initiated reporting.
+ */
+export interface EtherNetIpController {
+  /** Controller name, used in log messages and status output. */
+  name: string
+  /** IP address or hostname of the controller. */
+  host: string
+  /** Backplane slot of the controller (ControlLogix only; 0 for CompactLogix/Micro800). */
+  slot?: number
+  /** Default poll interval in milliseconds for all tags on this controller. Default: 1000. */
+  pollInterval?: number
+  /** Tags to read from this controller. */
+  tags: EtherNetIpTag[]
+}
+
+export interface EtherNetIpConfig {
+  controllers: EtherNetIpController[]
+}
+
 export interface MappingRule {
   match?: {
     topic?: string
@@ -101,6 +138,7 @@ export interface GatewayConfig {
     serial?: SerialConfig[]
     httpWebhook?: HttpWebhookConfig
     mtconnect?: MtConnectConfig[]
+    ethernetip?: EtherNetIpConfig
   }
   dedup: {
     windowSeconds: number

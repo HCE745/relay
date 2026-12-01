@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Relay Display: Machine Requests — FactoryTalk View Machine Edition (.xfd)
+  Compatible with: FT View ME 10.0+, PanelView Plus 6/7 (600×480 and larger)
+
+  Installation:
+    1. In FT View Studio ME, right-click Displays → Add Component Into Application.
+    2. Select this file. The display "RELAY_MachineRequests" is imported.
+    3. Open the display and verify tag connections match your project.
+    4. Assign display navigation to this display from your navigation buttons.
+
+  Tag connections:
+    RelayMachineDown   - BOOL
+    RelayMaintenance   - BOOL
+    RelayQuality       - BOOL
+    RelayMaterials     - BOOL
+    RelaySupervisor    - BOOL
+    RelaySafety        - BOOL
+    RelayGatewayActive - BOOL (optional — wired to gateway watchdog)
+
+  All tags are CONTROLLER-SCOPED. Update path prefixes if using program-scoped tags.
+  Read RELAY_TagList.L5X for tag definitions and example rung logic.
+-->
+<Display Name="RELAY_MachineRequests"
+         Width="640" Height="480"
+         BackColor="#0F172A"
+         UseControllerTags="true">
+
+  <!-- Header bar -->
+  <Rectangle Left="0" Top="0" Width="640" Height="56"
+             FillColor="#1E293B" BorderWidth="0"/>
+  <TextDisplay Left="16" Top="12" Width="400" Height="32"
+               Text="RELAY — Machine Request Panel"
+               Font="Tahoma,18,Bold" ForeColor="#F9FAFB"/>
+  <!-- Gateway online indicator -->
+  <Indicator Left="580" Top="20" Width="18" Height="18"
+             Shape="Circle" OnColor="#22C55E" OffColor="#EF4444"
+             Connection="RelayGatewayActive"/>
+  <TextDisplay Left="540" Top="38" Width="90" Height="14"
+               Text="Gateway" Font="Tahoma,9,Normal" ForeColor="#94A3B8"
+               Alignment="Center"/>
+
+  <!-- Section label -->
+  <TextDisplay Left="16" Top="72" Width="300" Height="20"
+               Text="PRESS TO SEND REQUEST"
+               Font="Tahoma,10,Bold" ForeColor="#6B7280"
+               LetterSpacing="2"/>
+
+  <!-- Machine Down — prominent, full-width -->
+  <PushButton Left="16" Top="100" Width="608" Height="80"
+              Caption="⬛  MACHINE DOWN"
+              CaptionFont="Tahoma,22,Bold" CaptionColor="#FFFFFF"
+              BackgroundColor="#991B1B" PressedColor="#7F1D1D"
+              BorderColor="#DC2626" BorderWidth="2" CornerRadius="8"
+              Action="WriteBit"
+              Connection="RelayMachineDown"
+              WriteValue="1" WriteOnPress="True"
+              />
+
+  <!-- Row 2: Maintenance + Quality -->
+  <PushButton Left="16" Top="196" Width="296" Height="80"
+              Caption="🔧  Maintenance"
+              CaptionFont="Tahoma,16,Bold" CaptionColor="#FFFFFF"
+              BackgroundColor="#92400E" PressedColor="#78350F"
+              BorderColor="#D97706" BorderWidth="2" CornerRadius="8"
+              Action="WriteBit"
+              Connection="RelayMaintenance"
+              WriteValue="1" WriteOnPress="True"
+              />
+  <PushButton Left="328" Top="196" Width="296" Height="80"
+              Caption="🔍  Quality Issue"
+              CaptionFont="Tahoma,16,Bold" CaptionColor="#FFFFFF"
+              BackgroundColor="#4C1D95" PressedColor="#3B0764"
+              BorderColor="#7C3AED" BorderWidth="2" CornerRadius="8"
+              Action="WriteBit"
+              Connection="RelayQuality"
+              WriteValue="1" WriteOnPress="True"
+              />
+
+  <!-- Row 3: Materials + Supervisor -->
+  <PushButton Left="16" Top="292" Width="296" Height="80"
+              Caption="📦  Materials / Parts"
+              CaptionFont="Tahoma,16,Bold" CaptionColor="#FFFFFF"
+              BackgroundColor="#1E3A5F" PressedColor="#172554"
+              BorderColor="#2563EB" BorderWidth="2" CornerRadius="8"
+              Action="WriteBit"
+              Connection="RelayMaterials"
+              WriteValue="1" WriteOnPress="True"
+              />
+  <PushButton Left="328" Top="292" Width="296" Height="80"
+              Caption="👷  Supervisor"
+              CaptionFont="Tahoma,16,Bold" CaptionColor="#FFFFFF"
+              BackgroundColor="#134E4A" PressedColor="#0F3A36"
+              BorderColor="#0891B2" BorderWidth="2" CornerRadius="8"
+              Action="WriteBit"
+              Connection="RelaySupervisor"
+              WriteValue="1" WriteOnPress="True"
+              />
+
+  <!-- Row 4: Safety (narrow disclaimer) -->
+  <PushButton Left="16" Top="388" Width="608" Height="52"
+              Caption="⚠️  Safety Concern (non-emergency communication only)"
+              CaptionFont="Tahoma,13,Bold" CaptionColor="#FEF3C7"
+              BackgroundColor="#451A03" PressedColor="#3A1500"
+              BorderColor="#B45309" BorderWidth="2" CornerRadius="8"
+              Action="WriteBit"
+              Connection="RelaySafety"
+              WriteValue="1" WriteOnPress="True"
+              />
+
+  <!-- Disclaimer footer -->
+  <TextDisplay Left="16" Top="446" Width="608" Height="28"
+               Text="Relay is for operational communication only. NOT a replacement for emergency alarms or safety systems."
+               Font="Tahoma,9,Normal" ForeColor="#6B7280" Alignment="Center"/>
+
+</Display>

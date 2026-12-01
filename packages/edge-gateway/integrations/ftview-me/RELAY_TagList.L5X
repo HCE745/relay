@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+  Relay Controller Tag Definitions — ControlLogix / CompactLogix (Logix Designer / Studio 5000)
+
+  Usage:
+    1. Open your Logix Designer project.
+    2. Partial Import → select this file → map to desired program or controller scope.
+    3. The tags below will be added to Controller Tags (default) or the mapped program.
+    4. Wire each BOOL tag to your existing machine logic using a one-shot (ONS) or
+       latch instruction. Reset the bit after the gateway acknowledges (use a timer).
+
+  IMPORTANT — READ ONLY:
+    The Relay Edge Gateway reads these tags and NEVER writes to them.
+    Do not connect safety-critical outputs to these tags.
+    These tags are for operational communication only.
+-->
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="32.00"
+  TargetType="Controller" ContainsContext="false">
+
+  <Controller Use="Context">
+
+    <Tags Use="Context">
+
+      <!-- ===== Relay Request Trigger Tags ===== -->
+
+      <Tag Name="RelayMachineDown"
+           TagType="Base" DataType="BOOL" Radix="Decimal" Constant="false"
+           ExternalAccess="Read Only">
+        <Description>
+          <![CDATA[Set TRUE (one-shot) to trigger a Machine Down request to the Relay platform.
+The Relay gateway reads this tag. Reset after the gateway's polling interval (default: 1 second).
+DO NOT connect to safety systems. For operational communication only.]]>
+        </Description>
+        <Data Format="L5K"><![CDATA[0]]></Data>
+      </Tag>
+
+      <Tag Name="RelayMaintenance"
+           TagType="Base" DataType="BOOL" Radix="Decimal" Constant="false"
+           ExternalAccess="Read Only">
+        <Description>
+          <![CDATA[Set TRUE (one-shot) to trigger a Maintenance Request to the Relay platform.]]>
+        </Description>
+        <Data Format="L5K"><![CDATA[0]]></Data>
+      </Tag>
+
+      <Tag Name="RelayQuality"
+           TagType="Base" DataType="BOOL" Radix="Decimal" Constant="false"
+           ExternalAccess="Read Only">
+        <Description>
+          <![CDATA[Set TRUE (one-shot) to trigger a Quality Issue request to the Relay platform.]]>
+        </Description>
+        <Data Format="L5K"><![CDATA[0]]></Data>
+      </Tag>
+
+      <Tag Name="RelayMaterials"
+           TagType="Base" DataType="BOOL" Radix="Decimal" Constant="false"
+           ExternalAccess="Read Only">
+        <Description>
+          <![CDATA[Set TRUE (one-shot) to trigger a Materials / Parts request to the Relay platform.]]>
+        </Description>
+        <Data Format="L5K"><![CDATA[0]]></Data>
+      </Tag>
+
+      <Tag Name="RelaySupervisor"
+           TagType="Base" DataType="BOOL" Radix="Decimal" Constant="false"
+           ExternalAccess="Read Only">
+        <Description>
+          <![CDATA[Set TRUE (one-shot) to trigger a Supervisor request to the Relay platform.]]>
+        </Description>
+        <Data Format="L5K"><![CDATA[0]]></Data>
+      </Tag>
+
+      <Tag Name="RelaySafety"
+           TagType="Base" DataType="BOOL" Radix="Decimal" Constant="false"
+           ExternalAccess="Read Only">
+        <Description>
+          <![CDATA[Set TRUE (one-shot) to trigger a Safety Concern to the Relay platform.
+NOTE: This tag is for NON-EMERGENCY safety communication only.
+For emergency stops and safety-critical functions use dedicated safety hardware and SIL-rated circuits.
+This tag does NOT replace or supplement any safety system.]]>
+        </Description>
+        <Data Format="L5K"><![CDATA[0]]></Data>
+      </Tag>
+
+      <!-- ===== Relay Status Tags (read by HMI, written by nothing — informational only) ===== -->
+
+      <Tag Name="RelayGatewayActive"
+           TagType="Base" DataType="BOOL" Radix="Decimal" Constant="false"
+           ExternalAccess="Read Only">
+        <Description>
+          <![CDATA[Informational: Set TRUE by your gateway-watchdog logic if the gateway
+is reachable on the network. This tag is NOT written by the Relay gateway; your PLC program
+must implement the watchdog using a periodic communication test if desired.]]>
+        </Description>
+        <Data Format="L5K"><![CDATA[0]]></Data>
+      </Tag>
+
+    </Tags>
+
+    <!-- ===== Sample Rung: Machine Down with one-shot latch ===== -->
+    <!--
+      This is an EXAMPLE rung only. Adapt to your program structure.
+      The ONS (One Shot) prevents repeated triggers while the button is held.
+      The TON resets the bit after 2 seconds so the gateway has time to read it.
+
+      XIC  HMI_MachineDownButton  ONS  PB_MachineDown_OS
+      OTE  RelayMachineDown
+
+      TON  RelayClearTimer   PT=T#2S
+      XIC  RelayMachineDown
+      OTE  RelayClearTimer.EN
+
+      XIC  RelayClearTimer.DN
+      OTU  RelayMachineDown
+      RES  RelayClearTimer
+    -->
+
+  </Controller>
+
+</RSLogix5000Content>

@@ -1,0 +1,114 @@
+{
+  "deviceToken": "REPLACE_WITH_YOUR_DEVICE_TOKEN",
+  "apiUrl": "https://app.getrelay.software",
+  "orgSlug": "acme-line-3",
+  "port": 3000,
+  "dedup": {
+    "windowSeconds": 60
+  },
+  "queue": {
+    "maxSize": 10000,
+    "maxAttempts": 10,
+    "drainIntervalMs": 30000,
+    "dbPath": "./relay-gateway-queue.db"
+  },
+  "protocols": {
+    "ethernetip": {
+      "controllers": [
+        {
+          "name": "Line3_CLX",
+          "host": "192.168.10.10",
+          "slot": 0,
+          "pollInterval": 1000,
+          "tags": [
+            {
+              "name": "RelayMachineDown",
+              "displayName": "Machine Down — Line 3",
+              "pollInterval": 500,
+              "mappings": [
+                {
+                  "match": { "value": true },
+                  "issue": {
+                    "title": "Machine Down: Line 3",
+                    "description": "Operator pressed Machine Down button on Line 3.",
+                    "category": "machine_down",
+                    "priority": "high",
+                    "idempotencyWindow": 60
+                  }
+                }
+              ]
+            },
+            {
+              "name": "RelayMaintenance",
+              "displayName": "Maintenance Request — Line 3",
+              "mappings": [
+                {
+                  "match": { "value": true },
+                  "issue": {
+                    "title": "Maintenance Request: Line 3",
+                    "category": "maintenance",
+                    "priority": "normal",
+                    "idempotencyWindow": 120
+                  }
+                }
+              ]
+            },
+            {
+              "name": "RelayQuality",
+              "displayName": "Quality Issue — Line 3",
+              "mappings": [
+                {
+                  "match": { "value": true },
+                  "issue": {
+                    "title": "Quality Issue: Line 3",
+                    "category": "quality",
+                    "priority": "normal",
+                    "idempotencyWindow": 120
+                  }
+                }
+              ]
+            },
+            {
+              "name": "RelayMaterials",
+              "displayName": "Materials Request — Line 3",
+              "mappings": [
+                {
+                  "match": { "value": true },
+                  "issue": {
+                    "title": "Materials Request: Line 3",
+                    "category": "materials",
+                    "priority": "normal",
+                    "idempotencyWindow": 120
+                  }
+                }
+              ]
+            },
+            {
+              "name": "RelaySupervisor",
+              "displayName": "Supervisor Request — Line 3",
+              "mappings": [
+                {
+                  "match": { "value": true },
+                  "issue": {
+                    "title": "Supervisor Request: Line 3",
+                    "category": "supervisor",
+                    "priority": "normal",
+                    "idempotencyWindow": 120
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Line4_CompactLogix",
+          "host": "192.168.10.20",
+          "slot": 0,
+          "pollInterval": 1000,
+          "_comment": "CompactLogix uses slot 0. Add tags following the same pattern above.",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

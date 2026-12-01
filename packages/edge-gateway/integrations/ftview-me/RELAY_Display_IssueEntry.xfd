@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Relay Display: Issue / Suggestion Entry — FactoryTalk View Machine Edition (.xfd)
+  Compatible with: FT View ME 10.0+, PanelView Plus 7 Performance and 7 Standard (keyboard-capable)
+
+  This display provides a string-entry form for detailed issue reporting and suggestions.
+  For one-touch requests, use RELAY_Display_MachineRequests.xfd instead.
+
+  Additional tags required (add to RELAY_TagList.L5X imports):
+    RelayIssueText   - STRING[82]  - Operator-entered issue description (read by gateway)
+    RelayIssueSubmit - BOOL        - Latches TRUE to trigger submission; reset by PLC timer
+    RelaySuggText    - STRING[82]  - Operator-entered suggestion text
+    RelaySuggSubmit  - BOOL        - Latches TRUE to submit suggestion
+
+  IMPORTANT — String Input Security:
+    FT View ME string input boxes display on-screen keyboard. No network credentials,
+    PLC programs or gateway tokens should be accessible or enterable by the operator.
+    These fields carry free-text only; Relay truncates at 500 characters server-side.
+-->
+<Display Name="RELAY_IssueEntry"
+         Width="640" Height="480"
+         BackColor="#0F172A">
+
+  <Rectangle Left="0" Top="0" Width="640" Height="56"
+             FillColor="#1E293B" BorderWidth="0"/>
+  <TextDisplay Left="16" Top="12" Width="400" Height="32"
+               Text="RELAY — Report an Issue"
+               Font="Tahoma,18,Bold" ForeColor="#F9FAFB"/>
+
+  <!-- Tab buttons -->
+  <Rectangle Left="0" Top="56" Width="640" Height="40"
+             FillColor="#111827" BorderWidth="0"/>
+  <PushButton Left="0" Top="56" Width="213" Height="40"
+              Caption="Issues" CaptionFont="Tahoma,13,Bold" CaptionColor="#F9FAFB"
+              BackgroundColor="#2563EB" BorderWidth="0"
+              Action="GotoDisplay" TargetDisplay="RELAY_IssueEntry"/>
+  <PushButton Left="213" Top="56" Width="213" Height="40"
+              Caption="Suggestions" CaptionFont="Tahoma,13,Normal" CaptionColor="#94A3B8"
+              BackgroundColor="#1F2937" BorderWidth="0"
+              Action="GotoDisplay" TargetDisplay="RELAY_SuggEntry"/>
+  <PushButton Left="426" Top="56" Width="214" Height="40"
+              Caption="Requests" CaptionFont="Tahoma,13,Normal" CaptionColor="#94A3B8"
+              BackgroundColor="#1F2937" BorderWidth="0"
+              Action="GotoDisplay" TargetDisplay="RELAY_MachineRequests"/>
+
+  <!-- Issue description field -->
+  <TextDisplay Left="16" Top="112" Width="400" Height="20"
+               Text="Describe the issue:" Font="Tahoma,11,Normal" ForeColor="#94A3B8"/>
+  <StringInput Left="16" Top="136" Width="608" Height="80"
+               Connection="RelayIssueText"
+               Font="Tahoma,13,Normal" ForeColor="#F9FAFB"
+               BackColor="#1E293B" BorderColor="#374151"
+               MaxLength="80" MultiLine="true"
+               Keyboard="AlphaNumeric"/>
+
+  <!-- Submit button -->
+  <PushButton Left="16" Top="232" Width="296" Height="60"
+              Caption="Submit Issue"
+              CaptionFont="Tahoma,16,Bold" CaptionColor="#FFFFFF"
+              BackgroundColor="#2563EB" PressedColor="#1D4ED8"
+              BorderColor="#3B82F6" CornerRadius="8"
+              Action="WriteBit"
+              Connection="RelayIssueSubmit"
+              WriteValue="1" WriteOnPress="True"/>
+
+  <PushButton Left="328" Top="232" Width="296" Height="60"
+              Caption="Clear"
+              CaptionFont="Tahoma,16,Normal" CaptionColor="#94A3B8"
+              BackgroundColor="#1F2937" PressedColor="#111827"
+              BorderColor="#374151" CornerRadius="8"
+              Action="WriteString"
+              Connection="RelayIssueText"
+              WriteValue=""/>
+
+  <!-- Submission status indicator -->
+  <Indicator Left="16" Top="308" Width="20" Height="20"
+             Shape="Circle" OnColor="#22C55E" OffColor="#374151"
+             Connection="RelayIssueSubmit"/>
+  <TextDisplay Left="44" Top="306" Width="300" Height="24"
+               Text="Pending submission" Font="Tahoma,12,Normal" ForeColor="#94A3B8"/>
+
+  <TextDisplay Left="16" Top="440" Width="608" Height="28"
+               Text="Relay is for operational communication only. NOT a replacement for emergency alarms."
+               Font="Tahoma,9,Normal" ForeColor="#6B7280" Alignment="Center"/>
+
+</Display>

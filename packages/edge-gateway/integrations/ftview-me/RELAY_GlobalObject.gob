@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Relay Global Object for FactoryTalk View Machine Edition
+  Compatible with: FT View ME 10.0+, PanelView Plus 6/7
+
+  Installation:
+    1. Open your .med project in FactoryTalk View Studio Machine Edition.
+    2. From the Explorer panel, navigate to Global Objects.
+    3. Right-click Global Objects → Import → select this file.
+    4. The object "Relay_RequestButton" will appear in your library.
+    5. Drag instances onto your displays.
+    6. For each instance, set the "RelayCategoryTag" connection (see tag list below).
+
+  Tag connections required (define in your PLC or as Controller Tags):
+    RelayMachineDown   - BOOL  - Latches TRUE to trigger Machine Down request
+    RelayMaintenance   - BOOL  - Latches TRUE to trigger Maintenance request
+    RelayQuality       - BOOL  - Latches TRUE to trigger Quality request
+    RelayMaterials     - BOOL  - Latches TRUE to trigger Materials request
+    RelaySupervisor    - BOOL  - Latches TRUE to trigger Supervisor request
+
+  The tags above are READ ONLY by the gateway. The PLC program must
+  reset them (e.g. one-shot latch or TON timer reset). The gateway
+  never writes to PLC memory.
+
+  See RELAY_TagList.L5X for a sample Logix Add-On Instruction.
+-->
+<GlobalObjectLibrary>
+  <LibraryVersion>1.0</LibraryVersion>
+  <Author>Relay Edge Gateway</Author>
+  <Description>One-touch request buttons for Relay operational communication</Description>
+
+  <!-- ============================================================
+       Relay_RequestButton — reusable single-category button object
+       Connections:
+         %:CategoryTag  — BOOL tag that the button monitors
+         %:ButtonLabel  — STRING (optional override for button text)
+       ============================================================ -->
+  <GlobalObject Name="Relay_RequestButton" Width="200" Height="80">
+    <Background FillColor="#1E293B" BorderColor="#334155" BorderWidth="2" CornerRadius="8"/>
+
+    <!-- Main push button -->
+    <PushButton Name="btn_trigger"
+                Left="4" Top="4" Width="192" Height="72"
+                Caption="%{ButtonLabel}"
+                CaptionColor="#F9FAFB"
+                CaptionFont="Tahoma,16,Bold"
+                BackgroundColor="#2563EB"
+                PressedColor="#1D4ED8"
+                BorderColor="#3B82F6"
+                CornerRadius="6"
+                Action="WriteBit"
+                Connection="%{CategoryTag}"
+                WriteValue="1"
+                WriteOnPress="True"
+                />
+
+    <!-- Visual feedback: indicator shows tag is active -->
+    <Indicator Name="ind_active"
+               Left="168" Top="8" Width="20" Height="20"
+               Shape="Circle"
+               OnColor="#22C55E"
+               OffColor="#374151"
+               Connection="%{CategoryTag}"
+               />
+  </GlobalObject>
+
+  <!-- ============================================================
+       Relay_StatusDisplay — shows last submitted request and status
+       ============================================================ -->
+  <GlobalObject Name="Relay_StatusDisplay" Width="400" Height="120">
+    <Background FillColor="#0F172A" BorderColor="#1E3A5F" BorderWidth="1" CornerRadius="6"/>
+
+    <TextDisplay Name="txt_status"
+                 Left="12" Top="8" Width="376" Height="24"
+                 Text="RELAY OPERATIONAL COMMUNICATION"
+                 Font="Tahoma,10,Bold"
+                 ForeColor="#94A3B8"
+                 Alignment="Center"
+                 />
+
+    <TextDisplay Name="txt_last_category"
+                 Left="12" Top="36" Width="200" Height="30"
+                 Text="Last: —"
+                 Font="Tahoma,13,Normal"
+                 ForeColor="#F9FAFB"
+                 Alignment="Left"
+                 />
+
+    <TextDisplay Name="txt_timestamp"
+                 Left="220" Top="36" Width="168" Height="30"
+                 Text="—"
+                 Font="Tahoma,11,Normal"
+                 ForeColor="#94A3B8"
+                 Alignment="Right"
+                 />
+
+    <Indicator Name="ind_gateway_online"
+               Left="12" Top="80" Width="16" Height="16"
+               Shape="Circle"
+               OnColor="#22C55E"
+               OffColor="#EF4444"
+               />
+
+    <TextDisplay Name="txt_gateway_label"
+                 Left="34" Top="78" Width="200" Height="20"
+                 Text="Gateway"
+                 Font="Tahoma,10,Normal"
+                 ForeColor="#94A3B8"
+                 />
+  </GlobalObject>
+
+</GlobalObjectLibrary>

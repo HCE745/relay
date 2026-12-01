@@ -11,6 +11,8 @@ import { ModbusConnector } from "./connectors/modbus"
 import { HttpWebhookConnector } from "./connectors/http-webhook"
 import { SerialConnector } from "./connectors/serial"
 import { MTConnectConnector } from "./connectors/mtconnect"
+import { EtherNetIpConnector } from "./connectors/ethernet-ip"
+import { LocalHmiConnector } from "./connectors/local-hmi"
 import { createLogger } from "./logger"
 
 const log = createLogger("main")
@@ -97,6 +99,19 @@ async function main() {
     statusServer.registerConnector("mtconnect", () => connector.status())
     log.info("MTConnect connector started")
   }
+
+  if (protocols.ethernetip && protocols.ethernetip.controllers.length > 0) {
+    const connector = new EtherNetIpConnector(protocols.ethernetip, relayClient, dedup)
+    await connector.connect()
+    statusServer.registerConnector("ethernet-ip", () => connector.status())
+    log.info("EtherNet/IP connector started")
+  }
+
+  // Local HMI interface (enabled by default; serves operator-facing request buttons)
+  const localHmi = new LocalHmiConnector(config, relayClient)
+  localHmi.register(statusServer.getApp())
+  statusServer.registerConnector("local-hmi", () => localHmi.status())
+  log.info("Local HMI interface registered at /hmi")
 
   // Start status/webhook HTTP server
   statusServer.listen(config.port)

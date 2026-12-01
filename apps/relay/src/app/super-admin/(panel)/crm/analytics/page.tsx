@@ -39,39 +39,39 @@ export default async function WebsiteAnalyticsPage({
     attributedClicks,
     returningVisitorRows,
   ] = await Promise.all([
-    prisma.websiteVisit.count({ where: { createdAt: { gte: since }, isBot: false } }),
+    prisma.websiteVisit.count({ where: { createdAt: { gte: since }, isBot: false, isInternal: false } }),
     prisma.websiteVisit.findMany({
-      where: { createdAt: { gte: since }, isBot: false },
+      where: { createdAt: { gte: since }, isBot: false, isInternal: false },
       select: { visitorId: true }, distinct: ["visitorId"],
     }),
     prisma.websiteVisit.findMany({
-      where: { createdAt: { gte: since }, isBot: false },
+      where: { createdAt: { gte: since }, isBot: false, isInternal: false },
       select: { sessionId: true }, distinct: ["sessionId"],
     }),
-    prisma.websiteVisit.count({ where: { createdAt: { gte: since }, isBot: false, isDemoPage: true } }),
+    prisma.websiteVisit.count({ where: { createdAt: { gte: since }, isBot: false, isInternal: false, isDemoPage: true } }),
     prisma.$queryRaw<Array<{ page: string; count: bigint }>>`
       SELECT "page", COUNT(*) AS count FROM "WebsiteVisit"
-      WHERE "createdAt" >= ${since} AND "isBot" = false
+      WHERE "createdAt" >= ${since} AND "isBot" = false AND "isInternal" = false
       GROUP BY "page" ORDER BY count DESC LIMIT 20
     `,
     prisma.$queryRaw<Array<{ referrer: string | null; count: bigint }>>`
       SELECT COALESCE("referrer", 'Direct') AS referrer, COUNT(*) AS count FROM "WebsiteVisit"
-      WHERE "createdAt" >= ${since} AND "isBot" = false
+      WHERE "createdAt" >= ${since} AND "isBot" = false AND "isInternal" = false
       GROUP BY "referrer" ORDER BY count DESC LIMIT 15
     `,
     prisma.$queryRaw<Array<{ country: string | null; count: bigint }>>`
       SELECT COALESCE("country", 'Unknown') AS country, COUNT(*) AS count FROM "WebsiteVisit"
-      WHERE "createdAt" >= ${since} AND "isBot" = false
+      WHERE "createdAt" >= ${since} AND "isBot" = false AND "isInternal" = false
       GROUP BY "country" ORDER BY count DESC LIMIT 20
     `,
     prisma.$queryRaw<Array<{ deviceType: string | null; count: bigint }>>`
       SELECT COALESCE("deviceType", 'unknown') AS "deviceType", COUNT(*) AS count FROM "WebsiteVisit"
-      WHERE "createdAt" >= ${since} AND "isBot" = false
+      WHERE "createdAt" >= ${since} AND "isBot" = false AND "isInternal" = false
       GROUP BY "deviceType" ORDER BY count DESC
     `,
     prisma.$queryRaw<Array<{ browser: string | null; count: bigint }>>`
       SELECT COALESCE("browser", 'Other') AS browser, COUNT(*) AS count FROM "WebsiteVisit"
-      WHERE "createdAt" >= ${since} AND "isBot" = false
+      WHERE "createdAt" >= ${since} AND "isBot" = false AND "isInternal" = false
       GROUP BY "browser" ORDER BY count DESC
     `,
     prisma.$queryRaw<Array<{ date: string; pageviews: bigint; visitors: bigint }>>`
@@ -79,11 +79,11 @@ export default async function WebsiteAnalyticsPage({
              COUNT(*)::bigint AS pageviews,
              COUNT(DISTINCT "visitorId")::bigint AS visitors
       FROM "WebsiteVisit"
-      WHERE "createdAt" >= ${since} AND "isBot" = false
+      WHERE "createdAt" >= ${since} AND "isBot" = false AND "isInternal" = false
       GROUP BY DATE("createdAt") ORDER BY date
     `,
     prisma.websiteVisit.findMany({
-      where:   { createdAt: { gte: since }, isBot: false },
+      where:   { createdAt: { gte: since }, isBot: false, isInternal: false },
       orderBy: { createdAt: "desc" },
       take:    30,
       select:  {
@@ -103,7 +103,7 @@ export default async function WebsiteAnalyticsPage({
       take:    50,
     }),
     prisma.websiteVisit.findMany({
-      where:    { createdAt: { lt: since }, isBot: false },
+      where:    { createdAt: { lt: since }, isBot: false, isInternal: false },
       select:   { visitorId: true },
       distinct: ["visitorId"],
     }),

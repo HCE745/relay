@@ -4411,8 +4411,15 @@ model WebsiteVisit {
   browser        String?  // "Chrome" | "Firefox" | "Safari" | "Edge" | "Other"
   trackingToken  String?  // relay_track cookie value → links to LinkClick if set
   orgHint        String?  // ISP/ASN org name (may be carrier, not company)
+  hostname       String?  // origin hostname from tracker
+  os             String?  // "Windows" | "macOS" | "iOS" | "Android" | "Linux" | "Chrome OS" | "Other"
+  engagementMs   Int      @default(0)   // visibility-aware active time in ms
+  previousPage   String?  // previous pathname in this session
+  isEntry        Boolean  @default(false) // first page of session
   isBot          Boolean  @default(false)
   isDemoPage     Boolean  @default(false)
+  isInternal     Boolean  @default(false) // authenticated customer, CRM user, internal IP, or opted-out
+  exclusionReason String? // "internal_ip" | "opted_out" | "authenticated_session" | "preview_deployment" | "manual_exclusion"
   createdAt      DateTime @default(now())
 
   @@index([visitorId])
@@ -4421,6 +4428,8 @@ model WebsiteVisit {
   @@index([page, createdAt])
   @@index([trackingToken])
   @@index([country, createdAt])
+  @@index([isInternal])
+  @@index([sessionId, createdAt])
 }
 
 // ── Industrial / External Device Models (Migration 0077) ──────────────────────

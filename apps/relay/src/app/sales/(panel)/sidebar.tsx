@@ -6,7 +6,7 @@ import Link from "next/link"
 import {
   LayoutDashboard, Users, Mail, GitBranch, BarChart2,
   Settings, Menu, X, LogOut,
-  Bell, FileText, TrendingUp, Layers, Eye, Briefcase, UsersRound, ShieldOff, Building2, Compass, DollarSign, FlaskConical, Target, MonitorDot, PackageCheck,
+  Bell, FileText, TrendingUp, Layers, Eye, Briefcase, UsersRound, ShieldOff, Building2, Compass, DollarSign, FlaskConical, Target, MonitorDot, PackageCheck, Globe,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -51,6 +51,7 @@ function buildSections(followUpsDue: number, isManager: boolean): { label?: stri
         { label: "Sales Analytics",       href: "/sales/sales-analytics",         icon: TrendingUp },
         { label: "Campaign Reporting",    href: "/sales/campaigns",               icon: TrendingUp },
         { label: "Marketing Intelligence",href: "/sales/marketing-intelligence",  icon: Eye },
+        { label: "Website Analytics",     href: "/sales/website-analytics",       icon: Globe },
       ],
     },
     {

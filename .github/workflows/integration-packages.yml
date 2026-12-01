@@ -311,7 +311,8 @@ jobs:
             relay-ab-ftview-se-components-1.0.0.zip \
             relay-ab-pv800-templates-1.0.0.zip \
             relay-ab-pv5000-templates-1.0.0.zip \
-            relay-ab-ftoptix-integration-1.1.0.zip \
+            relay-ab-ftoptix-integration-1.2.0.zip \
+            relay-ab-ftoptix-project-1.2.0.zip \
             > ab-checksums.sha256
           cat ab-checksums.sha256
 
@@ -349,7 +350,8 @@ jobs:
           upload_ab "${D}/relay-ab-ftview-se-components-1.0.0.zip" "ab-ftview-se-components"
           upload_ab "${D}/relay-ab-pv800-templates-1.0.0.zip"      "ab-pv800-templates"
           upload_ab "${D}/relay-ab-pv5000-templates-1.0.0.zip"     "ab-pv5000-templates"
-          upload_ab "${D}/relay-ab-ftoptix-integration-1.1.0.zip"  "ab-ftoptix-integration"
+          upload_ab "${D}/relay-ab-ftoptix-integration-1.2.0.zip"  "ab-ftoptix-integration"
+          upload_ab "${D}/relay-ab-ftoptix-project-1.2.0.zip"      "ab-ftoptix-project"
 
       - name: Upload CI artifacts
         uses: actions/upload-artifact@v4
@@ -469,7 +471,7 @@ jobs:
           echo "| Tulip Connector | ${{ needs.tulip-connector.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Edge Gateway v1.1.0 | ${{ needs.edge-gateway.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Node-RED Package | ${{ needs.node-red-relay.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Allen-Bradley HMI Packages (5) | ${{ needs.ab-packages.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Allen-Bradley HMI Packages (6) | ${{ needs.ab-packages.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Android SDK | ${{ needs.android-sdk.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "Packages distributed via Supabase Storage (bucket: integration-packages)." >> $GITHUB_STEP_SUMMARY

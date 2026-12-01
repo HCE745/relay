@@ -1,8 +1,19 @@
 # FactoryTalk Optix — Relay Integration
 
-**Version:** 1.1.0  
+**Version:** 1.2.0  
 **Compatible with:** FactoryTalk Optix 1.4+ (Studio, Runtime, OptixPanel)  
-**Validation status:** Source file. Requires FT Optix Studio for compilation. Emulator testing requires network access from the Studio host to a running Relay Edge Gateway.
+**Validation status:** Source file. Requires FT Optix Studio for compilation and project import. Emulator testing requires network access from the Studio host to a running Relay Edge Gateway.
+
+---
+
+## Two distribution packages
+
+| Package | Filename | Use when |
+|---|---|---|
+| **Complete project** *(recommended)* | `relay-ab-ftoptix-project-1.2.0.zip` | First time — open directly in Studio, no assembly required |
+| **Source only** | `relay-ab-ftoptix-integration-1.2.0.zip` | Adding to an existing FT Optix project |
+
+**Using the complete project package:** unzip, then open `RelayPanel.optix` in FT Optix Studio via **File → Open Project**. The screen, buttons, variables, NetLogic, and all event bindings are pre-configured. Skip to Step 4 (configure variables), then Step 8 (test in emulator).
 
 ---
 
@@ -10,11 +21,23 @@
 
 This integration adds a one-touch request panel to any FT Optix project. Operators press a category button (Machine Down, Maintenance, Quality, Materials, Supervisor, Safety); the NetLogic posts the request to your on-premises Relay Edge Gateway over local HTTP. No cloud credentials are stored in the HMI project.
 
-**Files in this package**
+**Files in the source package**
 
 | File | Purpose |
 |---|---|
-| `RelayNetLogic.cs` | C# NetLogic script — attach to a panel in Studio |
+| `RelayNetLogic.cs` | C# NetLogic script — attach to a screen in Studio |
+| `INSTALL.md` | This guide |
+
+**Files in the project package**
+
+| File | Purpose |
+|---|---|
+| `RelayPanel.optix` | FT Optix project descriptor (open this in Studio) |
+| `RelayPanel.optix.design` | Studio design metadata |
+| `Nodes/RelayPanel.yaml` | Project root |
+| `Nodes/UI/UI.yaml` | RelayRequests screen: 6 buttons, status label, note field, GatewayOnline checkbox |
+| `Nodes/NetLogic/NetLogic.yaml` | RelayNetLogic node with 12 ExportVariables |
+| `ProjectFiles/NetSolution/RelayNetLogic.cs` | C# NetLogic implementation |
 
 ---
 
@@ -107,48 +130,50 @@ If you want operators to add a free-text note:
 
 ## Step 8 — Test in the Emulator
 
-### Network considerations (cloud-hosted Studio + local gateway)
+### Configure an HMI auth token (required before exposing the gateway)
 
-If you are running FT Optix Studio via **FactoryTalk Hub in a browser** and your Relay Edge Gateway is installed locally, the **emulator runs inside the Hub's cloud container**, not on your machine. The emulator therefore cannot reach `localhost` or a LAN address on your workstation directly.
+Before connecting the FT Optix emulator to the gateway from outside the LAN, generate a bearer token and configure both sides. This ensures only the authorized HMI can call the gateway — unauthenticated requests are rejected with HTTP 401.
 
-**Options to bridge this gap:**
-
-| Approach | How |
-|---|---|
-| **A — cloudflared quick tunnel (recommended for initial testing)** | No account required. See exact steps below. |
-| **B — SSH reverse tunnel** | Run `ssh -R 3000:localhost:3000 user@your-ssh-relay`. Requires an accessible SSH host. |
-| **C — Spin up gateway in cloud VM** | Install the Relay Edge Gateway on a cloud VM with a public or VPN-routable address. This is the production topology for cloud-emulator testing. |
-| **D — Download and run Studio locally** | FactoryTalk Optix Studio can run as a local desktop application. In that configuration the emulator runs on your machine and can reach `localhost:3000` directly. |
-
-### Option A — cloudflared quick tunnel (no account required)
-
-This creates a temporary public HTTPS URL that proxies to your local gateway. The URL is randomly generated and disappears when you close the terminal.
+**On the gateway host:**
 
 ```bash
-# 1. Download cloudflared (Linux x64 — adjust for your OS)
-curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
-     -o cloudflared && chmod +x cloudflared
+# 1. Generate a random 32-byte token
+openssl rand -hex 32
+# Example output: a3f9e2c1d4b8071e6f5a2c9d0e3b7f1a4d6c8e2f0b9a1c3d5e7f9b1d3e5a7c9b
 
-# 2. Make sure your Relay Edge Gateway is running locally on port 3000
-#    (verify: curl http://localhost:3000/health  should return {"status":"ok"})
+# 2. Add it to your gateway .env file (create one if it doesn't exist)
+echo 'HMI_AUTH_TOKEN=<paste your token here>' >> .env
 
-# 3. Start the tunnel — no login required
-./cloudflared tunnel --url http://localhost:3000
+# 3. Restart the gateway so it picks up the new env var
+npm start   # or however you run the gateway
 ```
 
-The command prints a line like:
-```
-Your quick Tunnel has been created! Visit it at (it may take some time to be reachable):
-https://abc123def456.trycloudflare.com
-```
+**In FT Optix Studio:**
 
-4. Copy that URL (e.g. `https://abc123def456.trycloudflare.com`).
-5. In FT Optix Studio, set the `GatewayUrl` variable to that URL — **no trailing slash**.
-6. The emulator will now reach your local gateway through the tunnel.
+After building the project, set the `HmiApiToken` ExportVariable to the same token value:
 
-> **Security:** the tunnel URL is unguessable and expires when you close the terminal. It exposes only port 3000 of `localhost` — not your PLC network or EtherNet/IP port. For extended testing, use Cloudflare Tunnel with a named tunnel (requires a free Cloudflare account) or deploy the gateway behind a VPN.
+1. In the Project tree, select **RelayNetLogic**.
+2. In the **Variables** panel, find `HmiApiToken`.
+3. Set its **Value** to the token you generated.
 
-> Do not expose your production PLC network or the gateway's EtherNet/IP port. The Relay gateway's HTTP port (default 3000) is the only port needed for this integration.
+The NetLogic automatically sends `Authorization: Bearer <token>` with every request. If the token is left blank, the authorization header is omitted — this is correct for local LAN testing where the gateway is unreachable from outside.
+
+---
+
+### Network considerations (cloud-hosted Studio + local gateway)
+
+If you are running FT Optix Studio via **FactoryTalk Hub in a browser** and your Relay Edge Gateway is installed locally, the **emulator runs inside the Hub's cloud container**, not on your machine. The emulator cannot reach `localhost` or a LAN address on your workstation directly.
+
+You need a way to route traffic from the cloud container to your local gateway. Because the gateway is now protected by the auth token, any routable URL is acceptable — an unauthorized request returns 401 regardless of whether the URL is guessable.
+
+| Approach | Notes |
+|---|---|
+| **SSH reverse tunnel** | `ssh -R 3000:localhost:3000 user@your-public-ssh-host` — traffic exits your SSH host and is forwarded to local port 3000. Requires a machine with a public IP you control. |
+| **Named Cloudflare Tunnel (free account)** | `cloudflared tunnel run` with a named tunnel — stable subdomain, persists across restarts. Requires a free Cloudflare account. |
+| **Deploy gateway on a cloud VM** | Install the Relay Edge Gateway on any cloud VM with a public or VPN-routable address. This is the recommended production topology. |
+| **Run Studio locally** | FT Optix Studio can run as a local desktop application. The emulator then runs on your machine and reaches `localhost:3000` directly — no tunnel needed. |
+
+> **Do not expose your PLC network.** Only the gateway's HTTP port (default 3000) is required for this integration. The EtherNet/IP port and the rest of the LAN must not be reachable from the tunnel endpoint.
 
 ### Running the emulator
 
@@ -189,7 +214,7 @@ Once the panel is working, you can share it across projects as an FT Optix Libra
 |---|---|---|
 | Build error: missing namespace | FT Optix version < 1.4 | Upgrade Studio |
 | StatusText shows "Offline" immediately | Gateway unreachable | Check `GatewayUrl` and network path |
-| StatusText shows "Error 401" | Gateway device token not provisioned | Configure device token in gateway `.env` |
+| StatusText shows "Error 401" | HMI auth token mismatch | Ensure `HmiApiToken` in Studio matches `HMI_AUTH_TOKEN` in gateway `.env`; restart the gateway after changing `.env` |
 | StatusText shows "Timeout" | Tunnel/VPN too slow | Increase `HttpClient.Timeout` in the script (line ~79) |
 | Button press does nothing | Trigger variable not bound to button | Re-check Step 5 — verify target variable path |
 | Duplicate requests | Pressed button multiple times within 3 s | Expected behavior — deduplication guard is active |
@@ -222,5 +247,6 @@ The gateway returns HTTP 200 on success. Any non-2xx response is logged as a war
 ## Security notes
 
 - The NetLogic uses a single shared `HttpClient` instance (static field) — correct for `BaseNetLogic` lifetime management in FT Optix.
-- No authentication credentials are stored in the HMI project. The gateway authenticates to Relay Cloud separately.
-- If you require mutual authentication between the panel and the gateway, add a bearer token in `BuildJson()` and validate it in the gateway's `/hmi/api/request` route.
+- No Relay Cloud credentials are stored in the HMI project. The gateway holds the device token and authenticates with Relay Cloud independently.
+- **HMI bearer token**: set `HMI_AUTH_TOKEN` on the gateway and `HmiApiToken` in Studio (see Step 8) to require `Authorization: Bearer <token>` on all HMI API requests. Do this whenever the gateway is reachable from outside the LAN. Unauthenticated requests return HTTP 401.
+- The `HmiApiToken` value is stored in the FT Optix project file. Treat it as a shared secret — rotate it if the project file is distributed or the token is compromised.

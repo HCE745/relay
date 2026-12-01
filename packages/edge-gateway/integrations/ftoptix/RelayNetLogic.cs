@@ -1,5 +1,5 @@
 // Relay FactoryTalk Optix Integration — NetLogic
-// Version: 1.1.0
+// Version: 1.2.0
 // Compatible: FactoryTalk Optix 1.4+ (Studio / Runtime / OptixPanel)
 //
 // VALIDATION STATUS: Source file. Requires FactoryTalk Optix Studio for
@@ -15,10 +15,11 @@
 //
 // ----- Project structure required in FT Optix Studio ----------------------
 //   Project Root
-//   └─ [Panel] RelayPanel (ScreenObject, 1024×768 or appropriate)
+//   └─ [Window] RelayRequests (1024×768 or appropriate)
 //      ├─ [NetLogic] RelayNetLogic  ← this script attached here
 //      └─ [Variables] (created by this NetLogic via [ExportVariable])
 //           GatewayUrl        String   "http://192.168.1.100:3000"
+//           HmiApiToken       String   ""    ← set when gateway requires auth
 //           MachineName       String   "Line 3"
 //           TriggerMachineDown Bool    false
 //           TriggerMaintenance Bool    false
@@ -29,6 +30,10 @@
 //           IssueNote          String  ""
 //           StatusText         String  ""   ← read-only: shown on a label
 //           GatewayOnline      Bool    false ← read-only: shown on indicator
+//
+//   NOTE: A complete FT Optix project (RelayPanel.optix + all Nodes/ YAML) is
+//   included in the distribution. Open it directly in Studio via File → Open
+//   Project — no manual screen assembly required.
 //
 //   Buttons on the panel should write true to the Trigger* variables above.
 //   See INSTALL.md for the complete step-by-step Studio setup guide.
@@ -52,6 +57,7 @@ public class RelayNetLogic : BaseNetLogic
     // ── Configurable properties (set in Studio Variables panel or bind from project) ──
 
     [ExportVariable] public IUAVariable GatewayUrl        { get; set; }
+    [ExportVariable] public IUAVariable HmiApiToken       { get; set; }
     [ExportVariable] public IUAVariable MachineName       { get; set; }
 
     // ── Trigger variables — bind to buttons; write true to trigger a request ──
@@ -181,8 +187,14 @@ public class RelayNetLogic : BaseNetLogic
 
         try
         {
-            var content  = new StringContent(json, Encoding.UTF8, "application/json");
-            var response = _http.PostAsync(url, content).GetAwaiter().GetResult();
+            using var req = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json"),
+            };
+            string token = GetString(HmiApiToken, "");
+            if (!string.IsNullOrWhiteSpace(token))
+                req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
+            var response = _http.SendAsync(req).GetAwaiter().GetResult();
 
             if (response.IsSuccessStatusCode)
             {

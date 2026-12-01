@@ -100,6 +100,16 @@ export class LocalHmiConnector {
     return normalizeIp(req.socket?.remoteAddress ?? "unknown")
   }
 
+  private checkToken(req: express.Request, res: express.Response): boolean {
+    const token = this.config.hmi?.authToken
+    if (!token) return true
+    const auth = req.headers["authorization"]
+    if (auth === `Bearer ${token}`) return true
+    log.warn(`Local HMI: rejected request — invalid or missing HMI_AUTH_TOKEN`)
+    res.status(401).json({ error: "Unauthorized — HMI auth token required" })
+    return false
+  }
+
   private checkAllowed(req: express.Request, res: express.Response): boolean {
     const allowedNetworks = this.config.hmi?.allowedNetworks ?? []
     if (allowedNetworks.length === 0) return true
@@ -141,13 +151,15 @@ export class LocalHmiConnector {
 
   register(app: express.Application): void {
     // Serve the operator UI
-    app.get("/hmi", (_req, res) => {
+    app.get("/hmi", (req, res) => {
+      if (!this.checkToken(req, res)) return
       res.setHeader("Content-Type", "text/html; charset=utf-8")
       res.send(this.buildHtmlPage())
     })
 
     // API: submit an assistance request (one-touch buttons)
     app.post("/hmi/api/request", express.json({ limit: "8kb" }), async (req, res) => {
+      if (!this.checkToken(req, res)) return
       if (!this.checkAllowed(req, res)) return
       if (!this.checkRateLimit(req, res)) return
 
@@ -220,6 +232,7 @@ export class LocalHmiConnector {
 
     // API: submit a suggestion (free-text employee feedback)
     app.post("/hmi/api/suggestion", express.json({ limit: "8kb" }), async (req, res) => {
+      if (!this.checkToken(req, res)) return
       if (!this.checkAllowed(req, res)) return
       if (!this.checkRateLimit(req, res)) return
 

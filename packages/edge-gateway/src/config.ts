@@ -133,6 +133,12 @@ export interface HmiConfig {
   rateLimitPerMinute?: number
   /** Seconds within which a repeated category from the same IP is treated as a duplicate. Default: 30. */
   dedupWindowSeconds?: number
+  /**
+   * When set, all /hmi and /hmi/api/* requests must carry Authorization: Bearer <authToken>.
+   * Set HMI_AUTH_TOKEN env var or configure in relay-gateway.json.
+   * Use this when the gateway is reachable from outside the LAN (e.g. via a tunnel for emulator testing).
+   */
+  authToken?: string
 }
 
 export interface GatewayConfig {
@@ -206,6 +212,10 @@ export function loadConfig(configPath?: string): GatewayConfig {
     protocols: fileConfig.protocols || {},
     dedup: { ...defaults.dedup!, ...fileConfig.dedup },
     queue: { ...defaults.queue!, ...fileConfig.queue },
+    hmi: {
+      ...fileConfig.hmi,
+      authToken: process.env.HMI_AUTH_TOKEN || fileConfig.hmi?.authToken,
+    },
   }
 
   return merged

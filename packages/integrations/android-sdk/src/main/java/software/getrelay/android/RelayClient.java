@@ -76,7 +76,7 @@ public class RelayClient {
                 }
 
                 String endpoint = apiUrl.replaceAll("/+$", "") + "/api/ext/v1/report";
-                URL url = new URL(endpoint);
+                URL url = new java.net.URI(endpoint).toURL();
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");

@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic"
 
 export async function POST(req: NextRequest) {
   const session = await getSalesSession()
-  if (!session?.isSuperAdmin) {
+  if (!session) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
 

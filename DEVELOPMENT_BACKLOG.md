@@ -6,6 +6,27 @@ This document is the single source of outstanding development work. It is update
 
 ---
 
+## Deployed: Website Analytics + Integration Catalog (1ed8b6c + 86bc090, 2026-12-01)
+
+**Website Visitor Analytics**
+- First-party pseudonymous tracking: visitorId/sessionId via sha256(ip:ua:day/hour) — raw IP never stored
+- Bot detection rejects crawlers/scanners before DB write
+- POST `/api/track/pageview`: fire-and-forget, Vercel geo headers, normalized referrer, relay_track cookie attribution
+- WebsiteTracker client component (usePathname) in root layout, skips /super-admin, /api, /sales paths
+- CRM analytics dashboard at `/super-admin/crm/analytics`: KPIs, daily timeseries, top pages, referrers, countries, devices, browsers, new vs returning, attribution
+- GET `/api/super-admin/crm/website-analytics`: 15 parallel Prisma queries; superAdmin auth required
+- GET `/api/super-admin/crm/prospects/attribution`: per-prospect link click + website visit history
+- WebsiteVisit model; migration 0080 applied to production 2026-12-01
+
+**Integration Catalog**
+- All 6 Allen-Bradley packages now visible and downloadable: edge-gateway v1.1.0 + 5 HMI template packages
+- Status `source_available` added (downloadable source, hardware validation pending)
+- Download button uses JS fetch → signed URL redirect (was: plain anchor opening JSON in tab)
+- GitHub Actions `ab-packages` job uploads all 5 AB ZIPs automatically on push; edge-gateway job updated to upload ZIP
+- TD5 resolved: all 6 ZIPs confirmed uploaded to Supabase Storage (CI HTTP 200)
+
+---
+
 ## Deployed: Allen-Bradley Integration v1.1.1 (744994a, 2026-12-01)
 
 **Industrial Gateway — EtherNet/IP + Local HMI**
@@ -22,7 +43,7 @@ This document is the single source of outstanding development work. It is update
 
 **Infrastructure**
 - No migration; gateway + download center changes only
-- Supabase Storage upload: run `scripts/setup-integration-storage.sh` with `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` to publish packages; credentials are in Vercel production env
+- Supabase Storage upload: completed via GitHub Actions CI (see above)
 
 ---
 
@@ -141,5 +162,5 @@ Cron routes use `CRON_SECRET` bearer token auth. If `CRON_SECRET` is unset in pr
 **TD4 — `Attachment.assignmentId` back-reference**
 Migration 0079 adds `assignmentId` to `Attachment` but the existing attachment upload flow does not set it. File attachments added from the assignment detail view will not be linked until the upload endpoint is updated to accept and store `assignmentId`.
 
-**TD5 — Integration package storage upload**
-Run `scripts/setup-integration-storage.sh` once with Supabase credentials to upload the 6 built ZIP packages to the `integration-packages` Storage bucket. Until then, the Download Center returns 404 for all AB packages and the edge-gateway v1.1.0 package. Credentials are stored as `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the Vercel production project.
+**TD5 — Integration package storage upload** ✓ RESOLVED 2026-12-01
+All 6 ZIPs uploaded to Supabase Storage via GitHub Actions `ab-packages` + `edge-gateway` jobs. Download Center returns signed URLs for all packages. Future releases auto-upload on push to main.

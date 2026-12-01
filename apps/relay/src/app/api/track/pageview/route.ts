@@ -4,9 +4,43 @@ import { createHash } from "crypto"
 
 export const dynamic = "force-dynamic"
 
+// Allowed origins for cross-origin tracking requests (marketing site)
+const ALLOWED_ORIGINS = new Set([
+  "https://getrelay.software",
+  "https://www.getrelay.software",
+])
+
+// When source=app, only these routes are legitimate public marketing pages to track
+const APP_ALLOWED_PAGES = new Set([
+  "/",
+  "/demo",
+  "/demo-video",
+  "/book-demo",
+  "/tour",
+  "/subscribe",
+  "/register",
+  "/onboarding",
+])
+
 const BOT_RE = /bot|crawler|spider|scanner|preview|security|validator|archiver|bytespider|facebookexternal|whatsapp|slack|telegram|discord|python|ruby|curl|wget|java\/|go-http|axios|node-fetch|check|probe|monitor|pingdom|uptimerobot|HeadlessChrome|PhantomJS|Puppeteer|Playwright|Selenium/i
 
-const DEMO_PAGES = new Set(["/demo", "/demo-video", "/book-demo", "/"])
+function corsHeaders(origin: string | null): HeadersInit {
+  if (!origin || !ALLOWED_ORIGINS.has(origin)) return {}
+  return {
+    "Access-Control-Allow-Origin":  origin,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Vary": "Origin",
+  }
+}
+
+export async function OPTIONS(req: NextRequest) {
+  const origin = req.headers.get("origin")
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    return new NextResponse(null, { status: 204, headers: corsHeaders(origin) })
+  }
+  return new NextResponse(null, { status: 204 })
+}
 
 function parseBrowser(ua: string): string {
   if (/Edg\//i.test(ua))         return "Edge"
@@ -59,9 +93,20 @@ function extractHostname(url: string): string | null {
   }
 }
 
+function detectSource(hostname: string | null, origin: string | null): "marketing_site" | "app" | "unknown" {
+  const h = hostname ?? ""
+  if (h === "getrelay.software" || h === "www.getrelay.software") return "marketing_site"
+  if (origin && ALLOWED_ORIGINS.has(origin)) return "marketing_site"
+  if (h === "app.getrelay.software") return "app"
+  if (h === "") return "unknown"
+  return "unknown"
+}
+
 function detectInternal(
   req: NextRequest,
   ip: string,
+  source: string,
+  page: string,
 ): { isInternal: boolean; exclusionReason: string | null } {
   // Configured IP exclusion list
   const internalIps = (process.env.INTERNAL_IPS ?? "")
@@ -74,14 +119,28 @@ function detectInternal(
 
   const cookieHeader = req.headers.get("cookie") ?? ""
 
-  // Persistent browser opt-out
+  // Persistent browser opt-out (set by CRM exclusion toggle)
   if (cookieHeader.includes("relay_internal=1")) {
     return { isInternal: true, exclusionReason: "opted_out" }
   }
 
-  // Authenticated session (customers + CRM users share the same cookie name)
-  if (/(?:^|;\s*)session=/.test(cookieHeader)) {
+  // For app.getrelay.software: treat authenticated sessions as internal
+  // The Relay session cookie is named "session"
+  if (source === "app" && /(?:^|;\s*)session=/.test(cookieHeader)) {
     return { isInternal: true, exclusionReason: "authenticated_session" }
+  }
+
+  // For app source: only allowed public pages pass through
+  if (source === "app") {
+    const basePage = page.split("?")[0] ?? ""
+    const isAllowed = APP_ALLOWED_PAGES.has(basePage) ||
+      basePage.startsWith("/onboarding") ||
+      basePage.startsWith("/report/") ||
+      basePage.startsWith("/survey/") ||
+      basePage === "/subscribe"
+    if (!isAllowed) {
+      return { isInternal: true, exclusionReason: "app_internal_route" }
+    }
   }
 
   // Vercel preview deployments (not production)
@@ -94,9 +153,12 @@ function detectInternal(
 }
 
 export async function POST(req: NextRequest) {
+  const origin = req.headers.get("origin")
+  const cors = corsHeaders(origin)
+
   try {
     const ua = req.headers.get("user-agent") ?? ""
-    if (BOT_RE.test(ua)) return NextResponse.json({ ok: true })
+    if (BOT_RE.test(ua)) return NextResponse.json({ ok: true }, { headers: cors })
 
     const ip =
       req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
@@ -121,13 +183,14 @@ export async function POST(req: NextRequest) {
     try {
       body = await req.json() as typeof body
     } catch {
-      return NextResponse.json({ ok: false }, { status: 400 })
+      return NextResponse.json({ ok: false }, { status: 400, headers: cors })
     }
 
     const page       = normalizePage(body.page ?? "/")
     const hostname   = extractHostname(body.page ?? "")
-    const isDemoPage = DEMO_PAGES.has(page)
-    const { isInternal, exclusionReason } = detectInternal(req, ip)
+    const source     = detectSource(hostname, origin)
+    const isDemoPage = ["/demo", "/demo-video", "/book-demo", "/"].includes(page)
+    const { isInternal, exclusionReason } = detectInternal(req, ip, source, page)
 
     // Entry = first pageview of this session
     const isEntry = !(await prisma.websiteVisit.findFirst({
@@ -137,7 +200,7 @@ export async function POST(req: NextRequest) {
 
     const visit = await prisma.websiteVisit.create({
       data: {
-        visitorId, sessionId, page, isDemoPage, hostname,
+        visitorId, sessionId, page, isDemoPage, hostname, source,
         referrer:        normalizeReferrer(body.referrer ?? null),
         previousPage:    body.previousPage ? normalizePage(body.previousPage) : null,
         utmSource:       body.utmSource   ?? null,
@@ -158,9 +221,9 @@ export async function POST(req: NextRequest) {
       select: { id: true },
     })
 
-    return NextResponse.json({ ok: true, visitId: visit.id })
+    return NextResponse.json({ ok: true, visitId: visit.id }, { headers: cors })
   } catch (err) {
     console.error("[track/pageview] error:", err)
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ ok: true }, { headers: cors })
   }
 }

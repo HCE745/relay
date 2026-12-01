@@ -3,14 +3,34 @@
 import { useEffect, useRef } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 
-const SKIP_PREFIXES = ["/super-admin", "/sales", "/api", "/(dashboard)"]
+// Only track these explicitly approved public-facing app routes.
+// All authenticated application routes, CRM, super-admin, settings and APIs are excluded.
+const APP_TRACKED_ROUTES = [
+  "/",
+  "/demo",
+  "/demo-video",
+  "/book-demo",
+  "/tour",
+  "/subscribe",
+  "/register",
+]
+const APP_TRACKED_PREFIXES = [
+  "/onboarding",
+  "/report/",
+  "/survey/",
+]
+
 const MAX_ENGAGEMENT_MS = 3_600_000
+
+function isTrackedAppRoute(pathname: string): boolean {
+  if (APP_TRACKED_ROUTES.includes(pathname)) return true
+  return APP_TRACKED_PREFIXES.some(p => pathname.startsWith(p))
+}
 
 export function WebsiteTracker() {
   const pathname     = usePathname()
   const searchParams = useSearchParams()
 
-  // Persist visitId and engagement state across renders
   const visitIdRef      = useRef<string | null>(null)
   const startMsRef      = useRef<number>(0)
   const totalEngRef     = useRef<number>(0)
@@ -19,14 +39,16 @@ export function WebsiteTracker() {
 
   useEffect(() => {
     if (typeof window === "undefined") return
-    if (SKIP_PREFIXES.some(p => pathname.startsWith(p))) return
+
+    // Only fire on approved public routes in the app
+    if (!isTrackedAppRoute(pathname)) return
 
     const cookies = document.cookie.split(";").map(c => c.trim())
 
     // Respect persistent internal opt-out
     if (cookies.some(c => c === "relay_internal=1")) return
 
-    // Skip preview deployments (non-production Vercel)
+    // Skip preview deployments
     const host = window.location.hostname
     if (host.endsWith(".vercel.app") && host !== "app.getrelay.software") return
 
@@ -39,7 +61,6 @@ export function WebsiteTracker() {
 
     const trackingToken = cookies.find(c => c.startsWith("relay_track="))?.split("=")[1] ?? undefined
 
-    // Reset engagement counters for this page
     visitIdRef.current  = null
     startMsRef.current  = Date.now()
     totalEngRef.current = 0
@@ -91,7 +112,6 @@ export function WebsiteTracker() {
     document.addEventListener("visibilitychange", onVisibilityChange)
     window.addEventListener("beforeunload", sendEngagement)
 
-    // Record this page as the previous page for the next navigation
     prevPathnameRef.current = pathname
 
     return () => {

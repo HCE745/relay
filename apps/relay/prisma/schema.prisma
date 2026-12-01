@@ -4420,6 +4420,7 @@ model WebsiteVisit {
   isDemoPage     Boolean  @default(false)
   isInternal     Boolean  @default(false) // authenticated customer, CRM user, internal IP, or opted-out
   exclusionReason String? // "internal_ip" | "opted_out" | "authenticated_session" | "preview_deployment" | "manual_exclusion"
+  source         String   @default("unknown") // "marketing_site" | "app" | "unknown"
   createdAt      DateTime @default(now())
 
   @@index([visitorId])
@@ -4430,6 +4431,8 @@ model WebsiteVisit {
   @@index([country, createdAt])
   @@index([isInternal])
   @@index([sessionId, createdAt])
+  @@index([source, createdAt])
+  @@index([source, isInternal])
 }
 
 // ── Industrial / External Device Models (Migration 0077) ──────────────────────

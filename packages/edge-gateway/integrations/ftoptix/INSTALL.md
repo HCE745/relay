@@ -115,11 +115,40 @@ If you are running FT Optix Studio via **FactoryTalk Hub in a browser** and your
 
 | Approach | How |
 |---|---|
-| **A — Tunnel (recommended for initial testing)** | Run `ssh -R 3000:localhost:3000 user@your-ssh-relay` or use **ngrok** / **cloudflared** to expose your local gateway port. Set `GatewayUrl` to the tunnel URL. |
-| **B — Spin up gateway in cloud VM** | Install the Relay Edge Gateway on a cloud VM with a public or VPN-routable address. This is the production topology for cloud-emulator testing. |
-| **C — Download and run Studio locally** | FactoryTalk Optix Studio can run as a local desktop application. In that configuration the emulator runs on your machine and can reach `localhost:3000` directly. |
+| **A — cloudflared quick tunnel (recommended for initial testing)** | No account required. See exact steps below. |
+| **B — SSH reverse tunnel** | Run `ssh -R 3000:localhost:3000 user@your-ssh-relay`. Requires an accessible SSH host. |
+| **C — Spin up gateway in cloud VM** | Install the Relay Edge Gateway on a cloud VM with a public or VPN-routable address. This is the production topology for cloud-emulator testing. |
+| **D — Download and run Studio locally** | FactoryTalk Optix Studio can run as a local desktop application. In that configuration the emulator runs on your machine and can reach `localhost:3000` directly. |
 
-> Do not expose your production PLC network or the gateway's EtherNet/IP port publicly. The Relay gateway's HTTP port (default 3000) is the only port needed for this integration, and even that should be behind a VPN or tunnel for testing — not open to the internet.
+### Option A — cloudflared quick tunnel (no account required)
+
+This creates a temporary public HTTPS URL that proxies to your local gateway. The URL is randomly generated and disappears when you close the terminal.
+
+```bash
+# 1. Download cloudflared (Linux x64 — adjust for your OS)
+curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
+     -o cloudflared && chmod +x cloudflared
+
+# 2. Make sure your Relay Edge Gateway is running locally on port 3000
+#    (verify: curl http://localhost:3000/health  should return {"status":"ok"})
+
+# 3. Start the tunnel — no login required
+./cloudflared tunnel --url http://localhost:3000
+```
+
+The command prints a line like:
+```
+Your quick Tunnel has been created! Visit it at (it may take some time to be reachable):
+https://abc123def456.trycloudflare.com
+```
+
+4. Copy that URL (e.g. `https://abc123def456.trycloudflare.com`).
+5. In FT Optix Studio, set the `GatewayUrl` variable to that URL — **no trailing slash**.
+6. The emulator will now reach your local gateway through the tunnel.
+
+> **Security:** the tunnel URL is unguessable and expires when you close the terminal. It exposes only port 3000 of `localhost` — not your PLC network or EtherNet/IP port. For extended testing, use Cloudflare Tunnel with a named tunnel (requires a free Cloudflare account) or deploy the gateway behind a VPN.
+
+> Do not expose your production PLC network or the gateway's EtherNet/IP port. The Relay gateway's HTTP port (default 3000) is the only port needed for this integration.
 
 ### Running the emulator
 

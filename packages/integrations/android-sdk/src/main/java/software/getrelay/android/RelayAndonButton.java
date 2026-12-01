@@ -74,7 +74,9 @@ public class RelayAndonButton extends FrameLayout {
         spinner = new ProgressBar(context);
         spinner.setIndeterminate(true);
         spinner.setVisibility(INVISIBLE);
-        spinner.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
+        // ColorStateList.valueOf(int) requires API 23; use constructor for API 21 compatibility
+        spinner.setIndeterminateTintList(
+            new ColorStateList(new int[][] { new int[]{} }, new int[]{ Color.WHITE }));
         FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(48, 48, Gravity.CENTER);
         addView(spinner, slp);
 

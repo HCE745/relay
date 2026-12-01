@@ -1,7 +1,7 @@
 {
   "name": "@relay/edge-gateway",
-  "version": "1.0.0",
-  "description": "Relay Edge Gateway — connects industrial equipment (MQTT, OPC UA, Modbus, Serial) to the Relay cloud platform",
+  "version": "1.1.0",
+  "description": "Relay Edge Gateway — connects industrial equipment (EtherNet/IP CIP, MQTT, OPC UA, Modbus, Serial) to the Relay cloud platform",
   "main": "dist/main.js",
   "bin": {
     "relay-gateway": "./dist/main.js"

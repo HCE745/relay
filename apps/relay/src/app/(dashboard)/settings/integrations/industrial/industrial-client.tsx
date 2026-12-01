@@ -27,12 +27,13 @@ interface IntegrationPackage {
   manufacturer: string
   description: string
   version: string
-  status: "available" | "simulation_tested" | "beta" | "pending_validation" | "approval_required" | "unavailable"
+  status: "available" | "simulation_tested" | "beta" | "source_available" | "pending_validation" | "approval_required" | "unavailable"
   filesize?: string
   releaseDate?: string
   documentation?: string
   installInstructions: string
   supportedVersions: string
+  prerequisites?: string
   deviceType: string
 }
 
@@ -90,13 +91,14 @@ const PACKAGES: IntegrationPackage[] = [
     category: "Gateway",
     platform: "Windows / Linux / Docker",
     manufacturer: "Generic",
-    description: "Standalone gateway application. Connects industrial equipment via MQTT, OPC UA, Modbus TCP/RTU, and HTTP to Relay Cloud. Includes offline queue and auto-reconnect.",
-    version: "1.0.0",
-    status: "simulation_tested",
-    filesize: "—",
-    releaseDate: "2026-11-29",
-    installInstructions: "Run with Node.js 18+ or Docker. Configure relay-gateway.json with your device token and protocol settings.",
-    supportedVersions: "Node.js 18+, Docker, Windows, Linux, ARM",
+    description: "Standalone gateway application. Connects industrial equipment via EtherNet/IP CIP, MQTT, OPC UA, Modbus TCP/RTU, and HTTP to Relay Cloud. Supports ControlLogix, CompactLogix, and Micro800 PLCs via EtherNet/IP. Includes local HMI web interface, offline queue, and auto-reconnect.",
+    version: "1.1.0",
+    status: "source_available",
+    filesize: "12 KB",
+    releaseDate: "2026-12-01",
+    installInstructions: "Run with Node.js 18+ or Docker. Copy relay-gateway.json.example to relay-gateway.json and configure your device token and protocol settings. For EtherNet/IP: set plc.host and plc.port (default 44818). For Windows service: run scripts/install-service.ps1.",
+    supportedVersions: "Node.js 18+, Docker, Windows, Linux, ARM (Raspberry Pi)",
+    prerequisites: "For EtherNet/IP: Rockwell ControlLogix, CompactLogix, or Micro800 PLC reachable on the network. PCCC (SLC 500, MicroLogix 1000, PLC-5) not supported.",
     deviceType: "GATEWAY",
   },
   {
@@ -128,16 +130,83 @@ const PACKAGES: IntegrationPackage[] = [
     deviceType: "GATEWAY",
   },
   {
-    id: "rockwell-optix",
-    name: "Relay Widget — FactoryTalk Optix",
+    id: "ab-ftview-me-templates",
+    name: "Relay Templates — FactoryTalk View ME",
+    category: "HMI / SCADA",
+    platform: "Rockwell FactoryTalk View ME",
+    manufacturer: "Rockwell Automation",
+    description: "Display templates for FactoryTalk View ME. Includes pre-built Relay issue reporting screens (.xfd), global connections (.gob), and an Add-On Instruction for structured data type integration (.L5X). Designed for PanelView Plus 6/7.",
+    version: "1.0.0",
+    status: "source_available",
+    filesize: "12 KB",
+    releaseDate: "2026-12-01",
+    installInstructions: "Import .xfd files via FactoryTalk View ME Studio: File → Import. Import .L5X Add-On Instruction via Studio 5000 Logix Designer: Tools → Add-On Instructions → Import. Compilation requires licensed FactoryTalk View ME Studio.",
+    supportedVersions: "FactoryTalk View ME v9.0+, PanelView Plus 6, PanelView Plus 7",
+    prerequisites: "FactoryTalk View ME Studio license, Studio 5000 Logix Designer (for .L5X AOI import). Physical hardware compilation not tested — source provided for adaptation.",
+    deviceType: "OTHER",
+  },
+  {
+    id: "ab-ftview-se-components",
+    name: "Relay Components — FactoryTalk View SE",
+    category: "HMI / SCADA",
+    platform: "Rockwell FactoryTalk View SE",
+    manufacturer: "Rockwell Automation",
+    description: "Faceplate component library for FactoryTalk View SE. Includes relay-issue-report and relay-andon-button faceplates as reusable XML components, ready to import into an existing FactoryTalk View SE application.",
+    version: "1.0.0",
+    status: "source_available",
+    filesize: "7 KB",
+    releaseDate: "2026-12-01",
+    installInstructions: "Import .xml faceplate definitions via FactoryTalk View SE Studio: File → Import → Faceplates. Configure the RELAY_API_URL and RELAY_DEVICE_TOKEN parameters after import.",
+    supportedVersions: "FactoryTalk View SE v11+",
+    prerequisites: "FactoryTalk View SE Studio license. Physical hardware compilation not tested — source provided for adaptation.",
+    deviceType: "OTHER",
+  },
+  {
+    id: "ab-pv800-templates",
+    name: "Relay Templates — PanelView 800",
+    category: "HMI / SCADA",
+    platform: "Rockwell PanelView 800 / Connected Components Workbench",
+    manufacturer: "Rockwell Automation",
+    description: "Screen templates for PanelView 800 terminals. Includes issue reporting and category selection screens (.xfd) designed for use with Connected Components Workbench (CCW).",
+    version: "1.0.0",
+    status: "source_available",
+    filesize: "7 KB",
+    releaseDate: "2026-12-01",
+    installInstructions: "Import .xfd files via Connected Components Workbench: Import → Existing Screen. Configure RELAY_DEVICE_TOKEN tag value after import.",
+    supportedVersions: "PanelView 800 (all sizes), CCW v13+",
+    prerequisites: "Connected Components Workbench license. Physical hardware compilation not tested — source provided for adaptation.",
+    deviceType: "OTHER",
+  },
+  {
+    id: "ab-pv5000-templates",
+    name: "Relay Templates — PanelView 5310/5510",
+    category: "HMI / SCADA",
+    platform: "Rockwell PanelView 5310/5510 / View Designer",
+    manufacturer: "Rockwell Automation",
+    description: "View Designer project source for PanelView 5310 and 5510 terminals. Includes relay-report and relay-status popup views as a .vpd project file, using EtherNet/IP data tags for issue submission.",
+    version: "1.0.0",
+    status: "source_available",
+    filesize: "7 KB",
+    releaseDate: "2026-12-01",
+    installInstructions: "Open .vpd source in View Designer, configure the RELAY_GATEWAY_IP tag to point to your edge gateway, then download to the PanelView terminal.",
+    supportedVersions: "PanelView 5310, PanelView 5510, View Designer v5+",
+    prerequisites: "View Designer license, Relay Edge Gateway on the same EtherNet/IP network. Physical hardware compilation not tested — source provided for adaptation.",
+    deviceType: "OTHER",
+  },
+  {
+    id: "ab-ftoptix-integration",
+    name: "Relay Integration — FactoryTalk Optix",
     category: "HMI / SCADA",
     platform: "Rockwell FactoryTalk Optix",
     manufacturer: "Rockwell Automation",
-    description: "FactoryTalk Optix widget using the embedded browser control to load the Relay terminal interface.",
-    version: "—",
-    status: "pending_validation",
-    installInstructions: "Import the .optix project template. Requires Rockwell FactoryTalk Optix 1.4+.",
+    description: "NetLogic C# script integration for FactoryTalk Optix. Implements RelayReporter as a reusable NetLogic object that calls the Relay API via HttpClient. Supports one-touch issue reporting from any Optix button binding.",
+    version: "1.0.0",
+    status: "source_available",
+    filesize: "8 KB",
+    releaseDate: "2026-12-01",
+    installInstructions: "Add RelayReporter.cs as a NetLogic object in your FactoryTalk Optix project. Configure the RelayApiUrl and DeviceToken object properties. Bind ReportIssue() method to button events.",
     supportedVersions: "FactoryTalk Optix 1.4+",
+    prerequisites: "FactoryTalk Optix Studio license. Physical hardware compilation not tested — source provided for adaptation.",
     deviceType: "OTHER",
   },
   {
@@ -172,6 +241,7 @@ const STATUS_CONFIG = {
   available: { label: "Available", color: "text-green-700 bg-green-50 border-green-200", Icon: CheckCircle },
   simulation_tested: { label: "Simulation Tested", color: "text-blue-700 bg-blue-50 border-blue-200", Icon: Beaker },
   beta: { label: "Beta", color: "text-purple-700 bg-purple-50 border-purple-200", Icon: Beaker },
+  source_available: { label: "Source Available", color: "text-indigo-700 bg-indigo-50 border-indigo-200", Icon: Download },
   pending_validation: { label: "Pending Hardware Validation", color: "text-amber-700 bg-amber-50 border-amber-200", Icon: Clock },
   approval_required: { label: "Manufacturer Approval Required", color: "text-orange-700 bg-orange-50 border-orange-200", Icon: AlertCircle },
   unavailable: { label: "Unavailable", color: "text-gray-500 bg-gray-50 border-gray-200", Icon: Info },
@@ -193,7 +263,27 @@ function StatusBadge({ status }: { status: IntegrationPackage["status"] }) {
 
 function PackageCard({ pkg }: { pkg: IntegrationPackage }) {
   const [expanded, setExpanded] = useState(false)
-  const canDownload = pkg.status === "available" || pkg.status === "simulation_tested" || pkg.status === "beta"
+  const [downloading, setDownloading] = useState(false)
+  const canDownload = ["available", "simulation_tested", "beta", "source_available"].includes(pkg.status)
+
+  async function handleDownload() {
+    if (downloading) return
+    setDownloading(true)
+    try {
+      const res = await fetch(`/api/ext/v1/downloads/${pkg.id}`)
+      if (!res.ok) throw new Error(`Download failed: ${res.status}`)
+      const data = await res.json() as { url?: string; error?: string }
+      if (data.url) {
+        window.location.href = data.url
+      } else {
+        console.error("Download error:", data.error)
+      }
+    } catch (err) {
+      console.error("Download failed:", err)
+    } finally {
+      setDownloading(false)
+    }
+  }
 
   return (
     <div className="border border-gray-200 rounded-xl overflow-hidden hover:border-gray-300 transition-colors">
@@ -236,6 +326,12 @@ function PackageCard({ pkg }: { pkg: IntegrationPackage }) {
               <span className="text-gray-500">Supported versions</span>
               <div className="font-medium text-gray-800 mt-0.5">{pkg.supportedVersions}</div>
             </div>
+            {pkg.prerequisites && (
+              <div className="col-span-2">
+                <span className="text-gray-500">Prerequisites</span>
+                <div className="text-gray-700 mt-0.5">{pkg.prerequisites}</div>
+              </div>
+            )}
             <div className="col-span-2">
               <span className="text-gray-500">Installation</span>
               <div className="text-gray-700 mt-0.5">{pkg.installInstructions}</div>
@@ -244,13 +340,14 @@ function PackageCard({ pkg }: { pkg: IntegrationPackage }) {
 
           <div className="flex items-center gap-2 pt-1">
             {canDownload ? (
-              <a
-                href={`/api/ext/v1/downloads/${pkg.id}`}
-                className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+              <button
+                onClick={handleDownload}
+                disabled={downloading}
+                className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-lg transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
-                Download {pkg.version}
-              </a>
+                {downloading ? "Preparing…" : `Download ${pkg.version}`}
+              </button>
             ) : (
               <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 bg-gray-100 text-gray-400 rounded-lg cursor-not-allowed">
                 <Download className="w-3.5 h-3.5" />
@@ -345,7 +442,7 @@ export function IndustrialDownloadCenter({ devices }: { devices: DeviceRow[] }) 
       {/* Stats row */}
       <div className="grid grid-cols-3 gap-4">
         {[
-          { label: "Available Packages", value: PACKAGES.filter(p => p.status === "available" || p.status === "simulation_tested").length, sub: "ready to install" },
+          { label: "Available Packages", value: PACKAGES.filter(p => ["available", "simulation_tested", "beta", "source_available"].includes(p.status)).length, sub: "ready to download" },
           { label: "Registered Devices", value: registeredCount, sub: "in your organization" },
           { label: "Online Now", value: onlineCount, sub: "last seen < 10 min" },
         ].map(s => (
@@ -431,6 +528,7 @@ export function IndustrialDownloadCenter({ devices }: { devices: DeviceRow[] }) 
             <strong>Important:</strong> Industrial reporting via Relay is for issue tracking and operational visibility only.
             It is not an emergency notification system, safety interlock, or replacement for required industrial safety equipment.
             Packages marked <em>Simulation Tested</em> have been validated against the Relay API but have not been tested on physical hardware.
+            Packages marked <em>Source Available</em> are provided as source files for adaptation — they require licensed engineering software to compile and have not been runtime-tested on physical hardware.
             Do not use for safety-critical applications without independent validation.
           </div>
         </div>

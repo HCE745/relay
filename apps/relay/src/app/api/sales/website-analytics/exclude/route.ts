@@ -9,6 +9,12 @@ export async function POST(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
+  // Retrospective exclusion (by visitId/sessionId) is a data-modifying action
+  // restricted to managers and super admins. All CRM users retain the ability
+  // to exclude their own browsers via /api/track/internal-opt-out.
+  if (!session.isManager) {
+    return NextResponse.json({ error: "Forbidden — manager or admin required" }, { status: 403 })
+  }
 
   let body: { visitId?: string; sessionId?: string }
   try {

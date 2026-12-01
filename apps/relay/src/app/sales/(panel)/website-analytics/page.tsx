@@ -7,8 +7,10 @@ import {
   Globe, Users, Eye, Activity, TrendingUp, Monitor, Smartphone, Tablet,
   ArrowUpRight, BarChart3, Link2, Target, Clock, MapPin, Layers,
   RefreshCw, ChevronLeft, ChevronRight, Search, Shield, Settings2,
+  Download, ChevronUp, ChevronDown, ArrowUpDown,
 } from "lucide-react"
 import { BrowserOptOut } from "./browser-opt-out"
+import { DateRangePicker } from "./date-range-picker"
 
 export const dynamic = "force-dynamic"
 
@@ -54,9 +56,7 @@ function categorizeSource(
   referrer: string | null | undefined,
   utmMedium: string | null | undefined,
   utmSource: string | null | undefined,
-  hasToken: boolean,
 ): string {
-  if (hasToken) return "Sales Outreach"
   const m = (utmMedium ?? "").toLowerCase()
   const s = (utmSource ?? "").toLowerCase()
   if (m === "cpc" || m === "paid" || m === "ppc" || s === "google_ads" || s === "bing_ads") return "Paid Search"
@@ -74,7 +74,7 @@ function categorizeSource(
 
 // ── Date range helper ──────────────────────────────────────────────────────────
 
-function buildDateRange(range: string) {
+function buildDateRange(range: string, customFrom?: string, customTo?: string) {
   const now      = new Date()
   const todayUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
 
@@ -87,6 +87,13 @@ function buildDateRange(range: string) {
     const yPrev  = new Date(todayUTC.getTime() - 2 * 86_400_000)
     return { since: yStart, until: todayUTC, prevFrom: yPrev, prevUntil: yStart, label: "Yesterday" }
   }
+  if (range === "custom" && customFrom && customTo) {
+    const since  = new Date(customFrom)
+    const until  = new Date(customTo + "T23:59:59Z")
+    const rangeMs = until.getTime() - since.getTime()
+    const prevFrom = new Date(since.getTime() - rangeMs)
+    return { since, until, prevFrom, prevUntil: since, label: `${customFrom} – ${customTo}` }
+  }
   if (range === "all") {
     return { since: null as Date | null, until: null as Date | null, prevFrom: null as Date | null, prevUntil: null as Date | null, label: "All time" }
   }
@@ -95,6 +102,38 @@ function buildDateRange(range: string) {
   const since = new Date(now.getTime() - days * 86_400_000)
   const prev  = new Date(now.getTime() - days * 2 * 86_400_000)
   return { since, until: null as Date | null, prevFrom: prev, prevUntil: since, label: `Last ${days} days` }
+}
+
+// ── Sort helpers ───────────────────────────────────────────────────────────────
+
+type VisitorSort = "last_seen" | "first_seen" | "sessions" | "pageviews" | "engagement"
+const VISITOR_SORT_OPTIONS: { key: VisitorSort; label: string }[] = [
+  { key: "last_seen",   label: "Last seen"   },
+  { key: "first_seen",  label: "First seen"  },
+  { key: "sessions",    label: "Sessions"    },
+  { key: "pageviews",   label: "Page views"  },
+  { key: "engagement",  label: "Engagement"  },
+]
+
+function visitorOrderBy(sort: VisitorSort, dir: "asc" | "desc"): Prisma.Sql {
+  const col: Record<VisitorSort, string> = {
+    last_seen:  "last_seen",
+    first_seen: "first_seen",
+    sessions:   "sessions",
+    pageviews:  "pageviews",
+    engagement: "total_eng",
+  }
+  return dir === "asc"
+    ? Prisma.sql`ORDER BY ${Prisma.raw(col[sort])} ASC`
+    : Prisma.sql`ORDER BY ${Prisma.raw(col[sort])} DESC`
+}
+
+type PageSort = "views" | "visitors" | "engagement"
+function pageOrderBy(sort: PageSort, dir: "asc" | "desc"): Prisma.Sql {
+  const col: Record<PageSort, string> = { views: "count", visitors: "uniq", engagement: "avg_eng" }
+  return dir === "asc"
+    ? Prisma.sql`ORDER BY ${Prisma.raw(col[sort])} ASC`
+    : Prisma.sql`ORDER BY ${Prisma.raw(col[sort])} DESC`
 }
 
 // ── Page ───────────────────────────────────────────────────────────────────────
@@ -112,40 +151,53 @@ const VISITOR_PAGE_SIZE = 25
 export default async function WebsiteAnalyticsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string; view?: string; vpage?: string }>
+  searchParams: Promise<{
+    range?: string; view?: string; vpage?: string;
+    vsort?: string; vdir?: string; psort?: string; pdir?: string; psearch?: string;
+    from?: string; to?: string;
+  }>
 }) {
   const salesSession = await getSalesSession()
   if (!salesSession) redirect("/sales/login")
 
-  const params  = await searchParams
-  const range   = RANGE_OPTIONS.find(o => o.key === params.range) ? (params.range ?? "30d") : "30d"
-  const view    = ["marketing", "app", "all"].includes(params.view ?? "") ? (params.view ?? "marketing") : "marketing"
-  const vpage   = Math.max(1, parseInt(params.vpage ?? "1"))
+  const params = await searchParams
+  const range  = [...RANGE_OPTIONS.map(o => o.key), "custom"].includes(params.range ?? "") ? (params.range ?? "30d") : "30d"
+  const view   = ["marketing", "app", "all"].includes(params.view ?? "") ? (params.view ?? "marketing") : "marketing"
+  const vpage  = Math.max(1, parseInt(params.vpage ?? "1"))
 
-  const { since, until, prevFrom, prevUntil, label: rangeLabel } = buildDateRange(range)
+  // Sort params
+  const vsort: VisitorSort = (["last_seen","first_seen","sessions","pageviews","engagement"].includes(params.vsort ?? "")) ? params.vsort as VisitorSort : "last_seen"
+  const vdir:  "asc"|"desc" = params.vdir === "asc" ? "asc" : "desc"
+  const psort: PageSort = (["views","visitors","engagement"].includes(params.psort ?? "")) ? params.psort as PageSort : "views"
+  const pdir:  "asc"|"desc" = params.pdir === "asc" ? "asc" : "desc"
+  const psearch = params.psearch?.trim() ?? ""
+
+  const { since, until, prevFrom, prevUntil, label: rangeLabel } = buildDateRange(range, params.from, params.to)
 
   // Source filter
-  const sourceFilter: Record<string, unknown> =
-    view === "app"  ? { source: "app" } :
-    view === "all"  ? {}                :
-    /* marketing */ { source: "marketing_site" }
+  const sourceStr: string | null = view === "app" ? "app" : view === "all" ? null : "marketing_site"
+  const sourceFilter = sourceStr ? { source: sourceStr } : {}
 
-  const BASE  = { isInternal: false, isBot: false, ...sourceFilter }
-  const dateW = since ? { createdAt: { gte: since, ...(until ? { lt: until } : {}) } } : {}
+  const BASE   = { isInternal: false, isBot: false, ...sourceFilter }
+  const dateW  = since ? { createdAt: { gte: since, ...(until ? { lt: until } : {}) } } : {}
   const FILTER = { ...BASE, ...dateW }
   const prevFilter = prevFrom ? { ...BASE, createdAt: { gte: prevFrom, ...(prevUntil ? { lt: prevUntil } : {}) } } : null
 
-  // Prisma.sql fragments for conditional WHERE clauses in $queryRaw
-  const srcFrag       = sourceFilter.source
-    ? Prisma.sql`AND "source" = ${sourceFilter.source as string}`
-    : Prisma.empty
+  // Prisma.sql fragments
+  const srcFrag       = sourceStr ? Prisma.sql`AND "source" = ${sourceStr}` : Prisma.empty
   const sinceFrag     = since  ? Prisma.sql`AND "createdAt" >= ${since}`  : Prisma.empty
   const untilFrag     = until  ? Prisma.sql`AND "createdAt" < ${until}`   : Prisma.empty
-
   const prevSinceFrag = prevFrom   ? Prisma.sql`AND "createdAt" >= ${prevFrom}`   : Prisma.empty
   const prevUntilFrag = prevUntil  ? Prisma.sql`AND "createdAt" < ${prevUntil}`   : Prisma.empty
 
-  const offset = (vpage - 1) * VISITOR_PAGE_SIZE
+  // Page search fragment
+  const psearchFrag = psearch
+    ? Prisma.sql`AND "page" ILIKE ${"%" + psearch + "%"}`
+    : Prisma.empty
+
+  const offset        = (vpage - 1) * VISITOR_PAGE_SIZE
+  const visitorOrder  = visitorOrderBy(vsort, vdir)
+  const pageOrd       = pageOrderBy(psort, pdir)
 
   // ── All queries in parallel ──────────────────────────────────────────────────
   const [
@@ -158,12 +210,12 @@ export default async function WebsiteAnalyticsPage({
     countryRows,        regionRows,
     deviceRows,         browserRows,
     osRows,             entryRows,
-    dailyRows,          utmRows,
-    recentVisits,       attributedClicks,
-    returningVisitorRows, totalVisitorCount,
-    visitorTableRows,   registrations,
-    prevRegistrations,  bookDemoViews,
-    prevBookDemoViews,
+    exitPagesRows,      dailyRows,
+    utmRows,            recentVisits,
+    attributedClicks,   returningVisitorQuery,
+    totalVisitorCount,  visitorTableRows,
+    registrations,      prevRegistrations,
+    bookDemoViews,      prevBookDemoViews,
   ] = await Promise.all([
 
     prisma.websiteVisit.count({ where: FILTER }),
@@ -200,6 +252,7 @@ export default async function WebsiteAnalyticsPage({
       GROUP BY "sessionId"
     ` : Promise.resolve([]),
 
+    // Top pages (sortable, searchable)
     prisma.$queryRaw<Array<{ page: string; count: bigint; avg_eng: bigint; uniq: bigint }>>`
       SELECT "page",
         COUNT(*)::bigint AS count,
@@ -207,8 +260,8 @@ export default async function WebsiteAnalyticsPage({
         COUNT(DISTINCT "visitorId")::bigint AS uniq
       FROM "WebsiteVisit"
       WHERE "isInternal" = false AND "isBot" = false
-        ${srcFrag}${sinceFrag}${untilFrag}
-      GROUP BY "page" ORDER BY count DESC LIMIT 20
+        ${srcFrag}${sinceFrag}${untilFrag}${psearchFrag}
+      GROUP BY "page" ${pageOrd} LIMIT 20
     `,
 
     prisma.$queryRaw<Array<{ referrer: string | null; utm_medium: string | null; utm_source: string | null; count: bigint }>>`
@@ -222,8 +275,10 @@ export default async function WebsiteAnalyticsPage({
       ORDER BY count DESC LIMIT 50
     `,
 
-    prisma.$queryRaw<Array<{ country: string | null; count: bigint }>>`
-      SELECT COALESCE("country",'Unknown') AS country, COUNT(*)::bigint AS count
+    prisma.$queryRaw<Array<{ country: string | null; count: bigint; visitors: bigint }>>`
+      SELECT COALESCE("country",'Unknown') AS country,
+        COUNT(*)::bigint AS count,
+        COUNT(DISTINCT "visitorId")::bigint AS visitors
       FROM "WebsiteVisit"
       WHERE "isInternal" = false AND "isBot" = false
         ${srcFrag}${sinceFrag}${untilFrag}
@@ -270,6 +325,22 @@ export default async function WebsiteAnalyticsPage({
       GROUP BY "page" ORDER BY count DESC LIMIT 10
     `,
 
+    // Exit pages: last recorded page per session (CTE with DISTINCT ON)
+    prisma.$queryRaw<Array<{ page: string; count: bigint }>>`
+      WITH last_pages AS (
+        SELECT DISTINCT ON ("sessionId") "page"
+        FROM "WebsiteVisit"
+        WHERE "isInternal" = false AND "isBot" = false
+          ${srcFrag}${sinceFrag}${untilFrag}
+        ORDER BY "sessionId", "createdAt" DESC
+      )
+      SELECT "page", COUNT(*)::bigint AS count
+      FROM last_pages
+      GROUP BY "page"
+      ORDER BY count DESC
+      LIMIT 10
+    `,
+
     prisma.$queryRaw<Array<{ date: string; pageviews: bigint; visitors: bigint }>>`
       SELECT TO_CHAR(DATE("createdAt" AT TIME ZONE 'UTC'),'YYYY-MM-DD') AS date,
         COUNT(*)::bigint AS pageviews,
@@ -298,7 +369,7 @@ export default async function WebsiteAnalyticsPage({
         id: true, page: true, referrer: true, country: true, city: true,
         deviceType: true, browser: true, trackingToken: true, sessionId: true,
         utmSource: true, utmMedium: true, utmCampaign: true, createdAt: true,
-        isDemoPage: true, engagementMs: true, source: true, os: true,
+        isDemoPage: true, engagementMs: true, source: true, os: true, visitorId: true,
       },
     }),
 
@@ -317,14 +388,25 @@ export default async function WebsiteAnalyticsPage({
       take:    50,
     }),
 
-    // Visitors seen before this period (for new vs. returning)
-    since
-      ? prisma.websiteVisit.findMany({
-          where: { ...BASE, createdAt: { lt: since } },
-          select: { visitorId: true },
-          distinct: ["visitorId"],
-        })
-      : Promise.resolve([]),
+    // Returning visitor query:
+    // - If range has a "since": visitors seen before this period (prior-period-based)
+    // - If range = "all": visitors with >1 session in the dataset (session-count-based)
+    range === "all"
+      ? prisma.$queryRaw<Array<{ visitorId: string }>>`
+          SELECT "visitorId"
+          FROM "WebsiteVisit"
+          WHERE "isInternal" = false AND "isBot" = false
+            ${srcFrag}
+          GROUP BY "visitorId"
+          HAVING COUNT(DISTINCT "sessionId") > 1
+        `
+      : since
+        ? prisma.websiteVisit.findMany({
+            where: { ...BASE, createdAt: { lt: since } },
+            select: { visitorId: true },
+            distinct: ["visitorId"],
+          })
+        : Promise.resolve([]),
 
     // Total visitor count for pagination
     prisma.$queryRaw<Array<{ cnt: bigint }>>`
@@ -334,7 +416,7 @@ export default async function WebsiteAnalyticsPage({
         ${srcFrag}${sinceFrag}${untilFrag}
     `,
 
-    // Paginated visitor table
+    // Paginated + sorted visitor table
     prisma.$queryRaw<Array<{
       visitorId: string; first_seen: Date; last_seen: Date;
       sessions: bigint; pageviews: bigint; total_eng: bigint;
@@ -362,7 +444,7 @@ export default async function WebsiteAnalyticsPage({
       WHERE "isInternal" = false AND "isBot" = false
         ${srcFrag}${sinceFrag}${untilFrag}
       GROUP BY "visitorId"
-      ORDER BY last_seen DESC
+      ${visitorOrder}
       LIMIT ${VISITOR_PAGE_SIZE} OFFSET ${offset}
     `,
 
@@ -373,7 +455,7 @@ export default async function WebsiteAnalyticsPage({
     prevFilter ? prisma.websiteVisit.count({ where: { ...prevFilter, page: "/book-demo" } }) : Promise.resolve(0),
   ])
 
-  // Funnel query (sequential — depends on computed frags above)
+  // Funnel query
   const funnelData = await prisma.$queryRaw<Array<{ page: string; visitors: bigint }>>`
     SELECT "page", COUNT(DISTINCT "visitorId")::bigint AS visitors
     FROM "WebsiteVisit"
@@ -395,7 +477,6 @@ export default async function WebsiteAnalyticsPage({
   const totalEngMs         = sessionMetrics.reduce((s, r) => s + bn(r.total_eng), 0)
   const avgEngagementMs    = totalSessions > 0 ? Math.round(totalEngMs / totalSessions) : 0
 
-  // Avg session duration (wall-clock span)
   const totalDurMs      = sessionMetrics.reduce((s, r) => s + (r.last_view.getTime() - r.first_view.getTime()), 0)
   const avgSessionDurMs = totalSessions > 0 ? Math.round(totalDurMs / totalSessions) : 0
 
@@ -403,13 +484,14 @@ export default async function WebsiteAnalyticsPage({
   const prevBounceSessions = (prevSessionMetrics as Array<{ pagecount: bigint; total_eng: bigint }>).filter(r => bn(r.pagecount) === 1).length
   const prevBounceRate     = prevTotalSessions > 0 ? Math.round((prevBounceSessions / prevTotalSessions) * 100) : 0
 
-  // New vs. returning
+  // New vs. returning (range-aware)
   const allVisitorIds   = new Set(visitorRows.map(r => r.visitorId))
-  const priorVisitorIds = new Set(returningVisitorRows.map(r => r.visitorId))
-  const returningCount  = [...allVisitorIds].filter(id => priorVisitorIds.has(id)).length
-  const newCount        = allVisitorIds.size - returningCount
+  const returningIds    = new Set((returningVisitorQuery as Array<{ visitorId: string }>).map(r => r.visitorId))
+  const returningCount  = range === "all"
+    ? returningIds.size
+    : [...allVisitorIds].filter(id => returningIds.has(id)).length
+  const newCount = allVisitorIds.size - returningCount
 
-  // Prev-period comparison
   const prevVisitorCount  = prevVisitorRows.length
   const prevSessionCount  = prevSessionRows.length
   const prevTotalEngMs    = (prevSessionMetrics as Array<{ total_eng: bigint }>).reduce((s, r) => s + bn(r.total_eng), 0)
@@ -418,14 +500,13 @@ export default async function WebsiteAnalyticsPage({
   // Traffic source categories
   const sourceCategoryMap: Record<string, number> = {}
   for (const r of referrerRows) {
-    const cat = categorizeSource(r.referrer, r.utm_medium, r.utm_source, false)
+    const cat = categorizeSource(r.referrer, r.utm_medium, r.utm_source)
     sourceCategoryMap[cat] = (sourceCategoryMap[cat] ?? 0) + bn(r.count)
   }
   const sourceCategories = Object.entries(sourceCategoryMap)
     .sort(([,a], [,b]) => b - a)
     .map(([label, count]) => ({ label, count }))
 
-  // Top referrer domains (raw, excluding Direct)
   const topReferrers = referrerRows
     .filter(r => r.referrer && r.referrer !== "Direct")
     .slice(0, 12)
@@ -439,7 +520,8 @@ export default async function WebsiteAnalyticsPage({
 
   // Processed data
   const topPages    = topPagesRows.map(r => ({ page: r.page, count: bn(r.count), avgEngMs: bn(r.avg_eng), uniq: bn(r.uniq) }))
-  const countries   = countryRows.map(r => ({ country: r.country ?? "Unknown", count: bn(r.count) }))
+  const exitPages   = exitPagesRows.map(r => ({ page: r.page, count: bn(r.count) }))
+  const countries   = countryRows.map(r => ({ country: r.country ?? "Unknown", count: bn(r.count), visitors: bn(r.visitors) }))
   const regions     = regionRows.map(r => ({ region: r.region ?? "", country: r.country ?? "", count: bn(r.count) }))
   const devices     = deviceRows.map(r => ({ device: r.deviceType ?? "unknown", count: bn(r.count) }))
   const browsers    = browserRows.map(r => ({ browser: r.browser ?? "Other", count: bn(r.count) }))
@@ -453,11 +535,18 @@ export default async function WebsiteAnalyticsPage({
   const totalVisitorTableCount = bn(totalVisitorCount[0]?.cnt ?? BigInt(0))
   const totalVisitorPages = Math.ceil(totalVisitorTableCount / VISITOR_PAGE_SIZE)
 
-  // Conversion rates
   const demoConvRate = totalVisitors > 0 ? ((funnelDemo / totalVisitors) * 100).toFixed(1) : "0.0"
   const regConvRate  = totalVisitors > 0 ? ((funnelReg / totalVisitors) * 100).toFixed(1) : "0.0"
 
-  const viewBase = `/sales/website-analytics?range=${range}`
+  const viewBase = `/sales/website-analytics?range=${range}${range === "custom" ? `&from=${params.from ?? ""}&to=${params.to ?? ""}` : ""}`
+  const exportBase = `/api/sales/website-analytics/export?range=${range}&view=${view}${range === "custom" ? `&from=${params.from ?? ""}&to=${params.to ?? ""}` : ""}`
+  const updatedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+
+  // Sort link helper
+  function sortLink(col: string, currentCol: string, currentDir: string, paramName: string, extra: string = "") {
+    const nextDir = (currentCol === col && currentDir === "desc") ? "asc" : "desc"
+    return `${viewBase}&view=${view}&${paramName}sort=${col}&${paramName}dir=${nextDir}${extra}`
+  }
 
   return (
     <div className="p-6 md:p-8 space-y-8 max-w-[1400px]">
@@ -474,12 +563,13 @@ export default async function WebsiteAnalyticsPage({
              view === "app"       ? "app.getrelay.software — public demo & registration routes" :
              "All sources combined (marketing + app)"}
           </p>
+          <p className="text-gray-700 text-xs mt-0.5">Updated {updatedAt} · <Link href={`${viewBase}&view=${view}`} className="hover:text-gray-500">Refresh</Link></p>
         </div>
         <div className="flex flex-col items-end gap-2">
           {/* View selector */}
           <div className="flex items-center gap-1">
             {(["marketing", "app", "all"] as const).map(v => (
-              <Link key={v} href={`/sales/website-analytics?range=${range}&view=${v}`}
+              <Link key={v} href={`/sales/website-analytics?range=${range}&view=${v}${range === "custom" ? `&from=${params.from ?? ""}&to=${params.to ?? ""}` : ""}`}
                 className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors capitalize ${
                   v === view ? "bg-indigo-600 text-white" : "bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-white"
                 }`}>
@@ -497,6 +587,7 @@ export default async function WebsiteAnalyticsPage({
                 {o.label}
               </Link>
             ))}
+            <DateRangePicker currentRange={range} currentView={view} />
           </div>
         </div>
       </div>
@@ -520,11 +611,12 @@ export default async function WebsiteAnalyticsPage({
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricCard label="New Visitors"     value={newCount.toLocaleString()}       sub={`${returningCount.toLocaleString()} returning`}   icon={<Target className="w-4 h-4" />} />
+        <MetricCard label="New Visitors"     value={newCount.toLocaleString()}       sub={`${returningCount.toLocaleString()} returning${range === "all" ? " (multi-session)" : ""}`}   icon={<Target className="w-4 h-4" />} />
         <MetricCard label="Engagement Rate"  value={`${engagementRate}%`}            sub="multi-page sessions"                              icon={<Activity className="w-4 h-4" />} />
-        <MetricCard label="Demo Requests"    value={bookDemoViews.toLocaleString()}  sub={delta(bookDemoViews, prevBookDemoViews) !== null ? `${delta(bookDemoViews, prevBookDemoViews)! >= 0 ? "+" : ""}${delta(bookDemoViews, prevBookDemoViews)}% vs prev` : "/book-demo page"} icon={<Target className="w-4 h-4 text-amber-400" />} />
-        <MetricCard label="Registrations"    value={registrations.toLocaleString()}  sub={delta(registrations, prevRegistrations) !== null ? `${delta(registrations, prevRegistrations)! >= 0 ? "+" : ""}${delta(registrations, prevRegistrations)}% vs prev` : "/register page"} icon={<Users className="w-4 h-4 text-emerald-400" />} />
+        <MetricCard label="Demo Requests"    value={bookDemoViews.toLocaleString()}  sub={delta(bookDemoViews, prevBookDemoViews) !== null ? `${delta(bookDemoViews, prevBookDemoViews)! >= 0 ? "+" : ""}${delta(bookDemoViews, prevBookDemoViews)}% vs prev` : "/book-demo page¹"} icon={<Target className="w-4 h-4 text-amber-400" />} />
+        <MetricCard label="Registrations"    value={registrations.toLocaleString()}  sub={delta(registrations, prevRegistrations) !== null ? `${delta(registrations, prevRegistrations)! >= 0 ? "+" : ""}${delta(registrations, prevRegistrations)}% vs prev` : "/register page¹"} icon={<Users className="w-4 h-4 text-emerald-400" />} />
       </div>
+      <p className="text-xs text-gray-700">¹ Page visits, not confirmed form submissions — see conversion notes in Analytics Settings.</p>
 
       {/* ── Traffic Chart ── */}
       <section className="bg-gray-900 border border-gray-800 rounded-xl p-5">
@@ -573,10 +665,10 @@ export default async function WebsiteAnalyticsPage({
           </div>
           <div className="space-y-3.5">
             {[
-              { label: "Homepage ( / )",      value: funnelHome, color: "bg-indigo-500",  rate: null as number | null },
-              { label: "Demo Pages",           value: funnelDemo, color: "bg-indigo-400",  rate: funnelHome > 0 ? pct(funnelDemo, funnelHome) : null },
-              { label: "Demo Requested",       value: bookDemoViews, color: "bg-amber-400", rate: funnelHome > 0 ? pct(bookDemoViews, funnelHome) : null },
-              { label: "Registration",         value: funnelReg,  color: "bg-emerald-500", rate: funnelHome > 0 ? pct(funnelReg, funnelHome) : null },
+              { label: "Homepage ( / )",   value: funnelHome,    color: "bg-indigo-500",  rate: null as number | null },
+              { label: "Demo Pages",        value: funnelDemo,    color: "bg-indigo-400",  rate: funnelHome > 0 ? pct(funnelDemo, funnelHome) : null },
+              { label: "Demo Requested¹",   value: bookDemoViews, color: "bg-amber-400",   rate: funnelHome > 0 ? pct(bookDemoViews, funnelHome) : null },
+              { label: "Registration¹",     value: funnelReg,     color: "bg-emerald-500", rate: funnelHome > 0 ? pct(funnelReg, funnelHome) : null },
             ].map(step => (
               <div key={step.label}>
                 <div className="flex justify-between text-sm mb-1.5">
@@ -600,7 +692,10 @@ export default async function WebsiteAnalyticsPage({
         </section>
 
         <section className="bg-gray-900 border border-gray-800 rounded-xl p-5">
-          <h2 className="text-sm font-semibold text-gray-300 mb-4">New vs. Returning Visitors</h2>
+          <h2 className="text-sm font-semibold text-gray-300 mb-1">New vs. Returning Visitors</h2>
+          <p className="text-xs text-gray-600 mb-4">
+            {range === "all" ? "Returning = visitors with more than one session in the dataset" : "Returning = visitors seen in a prior period"}
+          </p>
           <div className="space-y-3.5">
             {[
               { label: "New", count: newCount, color: "bg-indigo-500" },
@@ -630,16 +725,39 @@ export default async function WebsiteAnalyticsPage({
         </section>
       </div>
 
-      {/* ── Top Pages + Entry Pages ── */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <section className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-gray-800 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-gray-300">Top Pages</h2>
-            <span className="text-xs text-gray-600">views · unique visitors · avg eng</span>
+      {/* ── Top Pages + Entry + Exit Pages ── */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* Top pages with sort + search */}
+        <section className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden md:col-span-1">
+          <div className="px-4 py-3 border-b border-gray-800">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <h2 className="text-sm font-semibold text-gray-300">Top Pages</h2>
+              <div className="flex items-center gap-1">
+                {(["views","visitors","engagement"] as const).map(col => (
+                  <Link key={col} href={sortLink(col, psort, pdir, "p")}
+                    className={`text-[10px] px-1.5 py-0.5 rounded ${psort === col ? "bg-indigo-600 text-white" : "text-gray-500 hover:text-gray-300"}`}>
+                    {col === "views" ? "views" : col === "visitors" ? "uniq" : "eng"}
+                    {psort === col && (pdir === "desc" ? <ChevronDown className="w-2.5 h-2.5 inline ml-0.5" /> : <ChevronUp className="w-2.5 h-2.5 inline ml-0.5" />)}
+                  </Link>
+                ))}
+              </div>
+            </div>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-600" />
+              <form>
+                <input type="hidden" name="range" value={range} />
+                <input type="hidden" name="view"  value={view}  />
+                {range === "custom" && <><input type="hidden" name="from" value={params.from ?? ""} /><input type="hidden" name="to" value={params.to ?? ""} /></>}
+                <input
+                  type="search" name="psearch" defaultValue={psearch} placeholder="Filter pages…"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-gray-300 focus:outline-none focus:border-indigo-500"
+                />
+              </form>
+            </div>
           </div>
           <ul className="divide-y divide-gray-800/60">
             {topPages.length === 0
-              ? <li className="px-4 py-6 text-center text-gray-500 text-sm">No data yet</li>
+              ? <li className="px-4 py-6 text-center text-gray-500 text-sm">No data</li>
               : topPages.map(p => (
                 <li key={p.page} className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-800/30">
                   <span className="font-mono text-xs text-gray-300 truncate flex-1">{p.page}</span>
@@ -649,8 +767,14 @@ export default async function WebsiteAnalyticsPage({
                 </li>
             ))}
           </ul>
+          <div className="px-4 py-2 border-t border-gray-800 flex justify-end">
+            <a href={`${exportBase}&type=pages`} className="text-xs text-indigo-500 hover:text-indigo-400 flex items-center gap-1">
+              <Download className="w-3 h-3" /> Export CSV
+            </a>
+          </div>
         </section>
 
+        {/* Entry pages */}
         <section className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-gray-800">
             <h2 className="text-sm font-semibold text-gray-300">Entry Pages</h2>
@@ -662,8 +786,29 @@ export default async function WebsiteAnalyticsPage({
               : entryPages.map(p => (
                 <li key={p.page} className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-800/30">
                   <span className="font-mono text-xs text-gray-300 truncate flex-1">{p.page}</span>
-                  <div className="w-20 h-1.5 bg-gray-800 rounded-full overflow-hidden shrink-0">
+                  <div className="w-14 h-1.5 bg-gray-800 rounded-full overflow-hidden shrink-0">
                     <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${pct(p.count, totalSessions)}%` }} />
+                  </div>
+                  <span className="text-xs text-gray-500 tabular-nums shrink-0 w-9 text-right">{p.count.toLocaleString()}</span>
+                </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* Exit pages (CTE-based: last page per session) */}
+        <section className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-gray-800">
+            <h2 className="text-sm font-semibold text-gray-300">Exit Pages</h2>
+            <p className="text-xs text-gray-600">Last page recorded per session</p>
+          </div>
+          <ul className="divide-y divide-gray-800/60">
+            {exitPages.length === 0
+              ? <li className="px-4 py-6 text-center text-gray-500 text-sm">No data yet</li>
+              : exitPages.map(p => (
+                <li key={p.page} className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-800/30">
+                  <span className="font-mono text-xs text-gray-300 truncate flex-1">{p.page}</span>
+                  <div className="w-14 h-1.5 bg-gray-800 rounded-full overflow-hidden shrink-0">
+                    <div className="h-full bg-rose-500/60 rounded-full" style={{ width: `${pct(p.count, totalSessions)}%` }} />
                   </div>
                   <span className="text-xs text-gray-500 tabular-nums shrink-0 w-9 text-right">{p.count.toLocaleString()}</span>
                 </li>
@@ -683,28 +828,10 @@ export default async function WebsiteAnalyticsPage({
               ? <li className="px-4 py-6 text-center text-gray-500 text-sm">No data yet</li>
               : sourceCategories.map(c => (
                 <li key={c.label} className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-800/30">
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${
-                    c.label === "Direct" ? "bg-gray-500" :
-                    c.label === "Organic Search" ? "bg-green-500" :
-                    c.label === "Paid Search" ? "bg-amber-500" :
-                    c.label === "Social Media" ? "bg-blue-500" :
-                    c.label === "Referral" ? "bg-violet-500" :
-                    c.label === "Email" ? "bg-pink-500" :
-                    c.label === "Sales Outreach" ? "bg-orange-500" :
-                    "bg-gray-600"
-                  }`} />
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${channelColor(c.label, "dot")}`} />
                   <span className="text-sm text-gray-300 flex-1">{c.label}</span>
                   <div className="w-24 h-1.5 bg-gray-800 rounded-full overflow-hidden shrink-0">
-                    <div className={`h-full rounded-full ${
-                      c.label === "Direct" ? "bg-gray-500" :
-                      c.label === "Organic Search" ? "bg-green-500" :
-                      c.label === "Paid Search" ? "bg-amber-500" :
-                      c.label === "Social Media" ? "bg-blue-500" :
-                      c.label === "Referral" ? "bg-violet-500" :
-                      c.label === "Email" ? "bg-pink-500" :
-                      c.label === "Sales Outreach" ? "bg-orange-500" :
-                      "bg-gray-600"
-                    }`} style={{ width: `${pct(c.count, pageviews)}%` }} />
+                    <div className={`h-full rounded-full ${channelColor(c.label, "bar")}`} style={{ width: `${pct(c.count, pageviews)}%` }} />
                   </div>
                   <span className="text-xs text-gray-500 tabular-nums shrink-0 w-9 text-right">{c.count.toLocaleString()}</span>
                 </li>
@@ -734,9 +861,14 @@ export default async function WebsiteAnalyticsPage({
       {/* ── UTM Campaigns ── */}
       {utmCampaigns.length > 0 && (
         <section className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-gray-800">
-            <h2 className="text-sm font-semibold text-gray-300">UTM Campaigns</h2>
-            <p className="text-xs text-gray-600">Sessions with UTM parameters set</p>
+          <div className="px-4 py-3 border-b border-gray-800 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-gray-300">UTM Campaigns</h2>
+              <p className="text-xs text-gray-600">Sessions with UTM parameters set</p>
+            </div>
+            <a href={`${exportBase}&type=campaigns`} className="text-xs text-indigo-500 hover:text-indigo-400 flex items-center gap-1">
+              <Download className="w-3 h-3" /> CSV
+            </a>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm min-w-[500px]">
@@ -776,6 +908,7 @@ export default async function WebsiteAnalyticsPage({
               : countries.map(c => (
                 <li key={c.country} className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-800/30">
                   <span className="text-sm text-gray-300 flex-1">{COUNTRY_NAMES[c.country] ?? c.country}</span>
+                  <span className="text-xs text-gray-600 tabular-nums shrink-0">{c.visitors}v</span>
                   <div className="w-20 h-1.5 bg-gray-800 rounded-full overflow-hidden shrink-0">
                     <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${pct(c.count, pageviews)}%` }} />
                   </div>
@@ -816,9 +949,7 @@ export default async function WebsiteAnalyticsPage({
             <div className="space-y-3">
               {section.data.map(d => (
                 <div key={d.label} className="flex items-center gap-2.5">
-                  {section.icon ? (
-                    <span className="text-gray-500 shrink-0 w-4">{section.icon(d.label)}</span>
-                  ) : null}
+                  {section.icon ? <span className="text-gray-500 shrink-0 w-4">{section.icon(d.label)}</span> : null}
                   <span className="text-sm text-gray-400 truncate flex-1 capitalize">{d.label}</span>
                   <div className="w-16 h-1.5 bg-gray-800 rounded-full overflow-hidden shrink-0">
                     <div className={`h-full ${section.color} rounded-full`} style={{ width: `${pct(d.count, pageviews)}%` }} />
@@ -833,79 +964,103 @@ export default async function WebsiteAnalyticsPage({
 
       {/* ── Visitor Intelligence Table ── */}
       <section>
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <Search className="w-5 h-5 text-indigo-400" />
             <h2 className="text-lg font-semibold text-white">Visitor Intelligence</h2>
           </div>
-          <span className="text-xs text-gray-500">
-            {totalVisitorTableCount.toLocaleString()} unique visitor{totalVisitorTableCount !== 1 ? "s" : ""} · page {vpage} of {totalVisitorPages || 1}
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-gray-500">
+              {totalVisitorTableCount.toLocaleString()} visitor{totalVisitorTableCount !== 1 ? "s" : ""} · page {vpage} of {totalVisitorPages || 1}
+            </span>
+            <a href={`${exportBase}&type=visitors`} className="text-xs text-indigo-500 hover:text-indigo-400 flex items-center gap-1">
+              <Download className="w-3.5 h-3.5" /> Export CSV
+            </a>
+          </div>
         </div>
         <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm min-w-[900px]">
               <thead>
                 <tr className="border-b border-gray-800">
-                  {["Visitor", "First Seen", "Last Seen", "Sessions", "Pages", "Engagement", "Location", "Device", "Source", "Demo"].map(h => (
+                  <th className="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Visitor</th>
+                  {(["first_seen","last_seen","sessions","pageviews","engagement"] as const).map(col => {
+                    const labels: Record<typeof col, string> = { first_seen: "First Seen", last_seen: "Last Seen", sessions: "Sessions", pageviews: "Pages", engagement: "Engagement" }
+                    const isActive = vsort === col
+                    return (
+                      <th key={col} className="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                        <Link href={sortLink(col, vsort, vdir, "v")} className="flex items-center gap-1 hover:text-gray-300">
+                          {labels[col]}
+                          {isActive ? (vdir === "desc" ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />) : <ArrowUpDown className="w-3 h-3 opacity-30" />}
+                        </Link>
+                      </th>
+                    )
+                  })}
+                  {["Location","Device","Source","Demo"].map(h => (
                     <th key={h} className="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-800/60">
                 {visitorTableRows.length === 0 ? (
-                  <tr><td colSpan={10} className="px-4 py-10 text-center text-gray-500 text-sm">No visitor data for this period.</td></tr>
-                ) : visitorTableRows.map(v => (
-                  <tr key={v.visitorId} className="hover:bg-gray-800/30 transition-colors">
-                    <td className="px-3 py-2.5">
-                      <span className="font-mono text-[10px] text-gray-500">{v.visitorId.slice(0, 8)}…</span>
-                      {priorVisitorIds.has(v.visitorId) ? (
-                        <span className="ml-1.5 text-[9px] text-emerald-400 bg-emerald-900/30 px-1 rounded">returning</span>
-                      ) : (
-                        <span className="ml-1.5 text-[9px] text-indigo-400 bg-indigo-900/30 px-1 rounded">new</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-gray-500 whitespace-nowrap">
-                      {new Date(v.first_seen).toLocaleDateString([], { month: "short", day: "numeric" })}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-gray-400 whitespace-nowrap">
-                      {new Date(v.last_seen).toLocaleDateString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-white tabular-nums font-medium">{bn(v.sessions)}</td>
-                    <td className="px-3 py-2.5 text-xs text-gray-400 tabular-nums">{bn(v.pageviews)}</td>
-                    <td className="px-3 py-2.5 text-xs text-gray-500 tabular-nums">{fmtMs(bn(v.total_eng))}</td>
-                    <td className="px-3 py-2.5 text-xs text-gray-400">{[v.city, v.country].filter(Boolean).join(", ") || "—"}</td>
-                    <td className="px-3 py-2.5 text-xs text-gray-400 capitalize">{v.device ?? "—"}</td>
-                    <td className="px-3 py-2.5 text-xs">
-                      {bn(v.has_token) > 0
-                        ? <span className="text-amber-400">Attributed</span>
-                        : v.utm_source
-                          ? <span className="text-indigo-400">{v.utm_source}</span>
-                          : <span className="text-gray-600">{v.referrer ?? "Direct"}</span>
-                      }
-                    </td>
-                    <td className="px-3 py-2.5 text-xs">
-                      {v.visited_demo
-                        ? <span className="text-violet-400 bg-violet-900/30 px-1.5 py-0.5 rounded">Yes</span>
-                        : <span className="text-gray-700">—</span>
-                      }
-                    </td>
-                  </tr>
-                ))}
+                  <tr><td colSpan={11} className="px-4 py-10 text-center text-gray-500 text-sm">No visitor data for this period.</td></tr>
+                ) : visitorTableRows.map(v => {
+                  const isReturning = returningIds.has(v.visitorId) || (range !== "all" && returningIds.has(v.visitorId))
+                  return (
+                    <tr key={v.visitorId} className="hover:bg-gray-800/30 transition-colors">
+                      <td className="px-3 py-2.5">
+                        <Link href={`/sales/website-analytics/visitors/${v.visitorId}`}
+                          className="font-mono text-[10px] text-indigo-400 hover:text-indigo-300">
+                          {v.visitorId.slice(0, 8)}…
+                        </Link>
+                        {isReturning ? (
+                          <span className="ml-1.5 text-[9px] text-emerald-400 bg-emerald-900/30 px-1 rounded">returning</span>
+                        ) : (
+                          <span className="ml-1.5 text-[9px] text-indigo-400 bg-indigo-900/30 px-1 rounded">new</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-xs text-gray-500 whitespace-nowrap">
+                        {new Date(v.first_seen).toLocaleDateString([], { month: "short", day: "numeric" })}
+                      </td>
+                      <td className="px-3 py-2.5 text-xs text-gray-400 whitespace-nowrap">
+                        {new Date(v.last_seen).toLocaleDateString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                      </td>
+                      <td className="px-3 py-2.5 text-xs text-white tabular-nums font-medium">{bn(v.sessions)}</td>
+                      <td className="px-3 py-2.5 text-xs text-gray-400 tabular-nums">{bn(v.pageviews)}</td>
+                      <td className="px-3 py-2.5 text-xs text-gray-500 tabular-nums">{fmtMs(bn(v.total_eng))}</td>
+                      <td className="px-3 py-2.5 text-xs text-gray-400">{[v.city, v.country].filter(Boolean).join(", ") || "—"}</td>
+                      <td className="px-3 py-2.5 text-xs text-gray-400 capitalize">{v.device ?? "—"}</td>
+                      <td className="px-3 py-2.5 text-xs">
+                        {bn(v.has_token) > 0
+                          ? <span className="text-amber-400">Attributed</span>
+                          : v.utm_source
+                            ? <span className="text-indigo-400">{v.utm_source}</span>
+                            : <span className="text-gray-600">{v.referrer ?? "Direct"}</span>
+                        }
+                      </td>
+                      <td className="px-3 py-2.5 text-xs">
+                        {v.visited_demo
+                          ? <span className="text-violet-400 bg-violet-900/30 px-1.5 py-0.5 rounded">Yes</span>
+                          : <span className="text-gray-700">—</span>
+                        }
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
           {totalVisitorPages > 1 && (
             <div className="px-4 py-3 border-t border-gray-800 flex items-center justify-between">
               <Link
-                href={vpage > 1 ? `${viewBase}&view=${view}&vpage=${vpage - 1}` : "#"}
+                href={vpage > 1 ? `${viewBase}&view=${view}&vsort=${vsort}&vdir=${vdir}&vpage=${vpage - 1}` : "#"}
                 className={`flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg ${vpage > 1 ? "text-gray-300 bg-gray-800 hover:bg-gray-700" : "text-gray-700 cursor-default"}`}
               >
                 <ChevronLeft className="w-3.5 h-3.5" /> Prev
               </Link>
               <span className="text-xs text-gray-500">Page {vpage} of {totalVisitorPages}</span>
               <Link
-                href={vpage < totalVisitorPages ? `${viewBase}&view=${view}&vpage=${vpage + 1}` : "#"}
+                href={vpage < totalVisitorPages ? `${viewBase}&view=${view}&vsort=${vsort}&vdir=${vdir}&vpage=${vpage + 1}` : "#"}
                 className={`flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg ${vpage < totalVisitorPages ? "text-gray-300 bg-gray-800 hover:bg-gray-700" : "text-gray-700 cursor-default"}`}
               >
                 Next <ChevronRight className="w-3.5 h-3.5" />
@@ -979,7 +1134,12 @@ export default async function WebsiteAnalyticsPage({
 
       {/* ── Recent Visitor Activity ── */}
       <section>
-        <h2 className="text-lg font-semibold text-white mb-4">Recent Activity</h2>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-semibold text-white">Recent Activity</h2>
+          <a href={`${exportBase}&type=sessions`} className="text-xs text-indigo-500 hover:text-indigo-400 flex items-center gap-1">
+            <Download className="w-3.5 h-3.5" /> Sessions CSV
+          </a>
+        </div>
         <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
           {recentVisits.length === 0 ? (
             <div className="px-6 py-10 text-center">
@@ -1034,45 +1194,104 @@ export default async function WebsiteAnalyticsPage({
       <section className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-gray-800 flex items-center gap-2">
           <Settings2 className="w-4 h-4 text-gray-500" />
-          <h2 className="text-sm font-semibold text-gray-300">Analytics Settings</h2>
+          <h2 className="text-sm font-semibold text-gray-300">Analytics Settings & Privacy</h2>
         </div>
         <div className="p-5 space-y-5">
+
+          {/* Browser opt-out */}
           <div>
             <div className="flex items-center gap-2 mb-2">
               <Shield className="w-4 h-4 text-gray-500" />
               <h3 className="text-sm font-medium text-gray-200">Internal Traffic Exclusion</h3>
             </div>
             <BrowserOptOut />
+            <p className="text-xs text-gray-600 mt-2">
+              Retrospective session and visit exclusion is restricted to managers and administrators.
+            </p>
           </div>
+
+          {/* Cross-domain continuity */}
           <div className="pt-4 border-t border-gray-800">
-            <div className="flex items-center gap-2 mb-2">
-              <RefreshCw className="w-4 h-4 text-gray-500" />
-              <h3 className="text-sm font-medium text-gray-200">Page Actions</h3>
+            <div className="flex items-center gap-2 mb-1">
+              <Globe className="w-4 h-4 text-gray-500" />
+              <h3 className="text-sm font-medium text-gray-200">Cross-Domain Visitor Continuity</h3>
             </div>
-            <div className="flex items-center gap-3 flex-wrap">
-              <Link href={`/sales/website-analytics?range=${range}&view=${view}`}
+            <p className="text-xs text-gray-500 leading-relaxed">
+              Visitor IDs are computed server-side as SHA-256(IP + User Agent + calendar day). The same visitor
+              on <code className="text-gray-400">getrelay.software</code> and <code className="text-gray-400">app.getrelay.software</code> will
+              share the same visitor ID within the same UTC day, enabling cross-domain session attribution.
+              IDs rotate at midnight UTC — a visitor seen across two calendar days will appear as two distinct visitors
+              unless they carry a tracking token from a CRM outreach email.
+            </p>
+          </div>
+
+          {/* Conversion metrics note */}
+          <div className="pt-4 border-t border-gray-800">
+            <div className="flex items-center gap-2 mb-1">
+              <Target className="w-4 h-4 text-gray-500" />
+              <h3 className="text-sm font-medium text-gray-200">Conversion Metrics Methodology</h3>
+            </div>
+            <p className="text-xs text-gray-500 leading-relaxed">
+              <strong className="text-gray-400">Demo Requested</strong> counts visits to <code className="text-gray-400">/book-demo</code> —
+              the booking form page, not confirmed form submissions. <strong className="text-gray-400">Registrations</strong> counts
+              visits to <code className="text-gray-400">/register</code>. These are funnel indicators, not guaranteed conversion events.
+              True submission confirmation would require a form-submitted webhook (not currently implemented).
+              Visitors who complete onboarding appear in the Combined view under <code className="text-gray-400">app.getrelay.software</code> with the same visitor ID.
+            </p>
+          </div>
+
+          {/* Privacy & retention */}
+          <div className="pt-4 border-t border-gray-800">
+            <div className="flex items-center gap-2 mb-1">
+              <Shield className="w-4 h-4 text-gray-500" />
+              <h3 className="text-sm font-medium text-gray-200">Privacy & Data Retention</h3>
+            </div>
+            <ul className="text-xs text-gray-500 space-y-1 leading-relaxed">
+              <li>• No PII is collected. Visitor IDs are pseudonymous, daily-rotating hashes.</li>
+              <li>• Referrer domains are stored without paths or query strings.</li>
+              <li>• IP addresses are used only for geolocation and ID derivation; they are not stored.</li>
+              <li>• Authenticated users (session= cookie on app routes) are excluded from marketing analytics.</li>
+              <li>• Visitors can opt out at any time by visiting this page and clicking "Exclude this browser".</li>
+              <li>• Data is retained indefinitely. Bulk cleanup tools are available to super admins in the Super Admin panel.</li>
+            </ul>
+          </div>
+
+          {/* Refresh + SA link */}
+          <div className="pt-4 border-t border-gray-800 flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-3">
+              <Link href={`${viewBase}&view=${view}`}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-gray-800 text-gray-400 rounded-lg hover:bg-gray-700 hover:text-white">
                 <RefreshCw className="w-3 h-3" /> Refresh data
               </Link>
+              <span className="text-xs text-gray-600">Last updated: {updatedAt}</span>
             </div>
-          </div>
-          {salesSession.isSuperAdmin && (
-            <div className="pt-4 border-t border-gray-800">
-              <div className="flex items-center gap-2 mb-2">
-                <Layers className="w-4 h-4 text-gray-500" />
-                <h3 className="text-sm font-medium text-gray-200">Data Cleanup</h3>
-              </div>
-              <p className="text-xs text-gray-500 mb-2">Advanced data cleanup is available in the Super Admin panel.</p>
-              <Link href="/super-admin/crm/analytics" className="text-xs text-indigo-400 hover:text-indigo-300">
-                Open Super Admin Analytics →
+            {salesSession.isSuperAdmin && (
+              <Link href="/super-admin/crm/analytics" className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300">
+                <Layers className="w-3 h-3" /> Super Admin cleanup panel
               </Link>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </section>
 
     </div>
   )
+}
+
+// ── Channel color helper ───────────────────────────────────────────────────────
+
+function channelColor(label: string, type: "dot" | "bar"): string {
+  const map: Record<string, string> = {
+    "Direct":         type === "dot" ? "bg-gray-500" : "bg-gray-500",
+    "Organic Search": type === "dot" ? "bg-green-500" : "bg-green-500",
+    "Paid Search":    type === "dot" ? "bg-amber-500" : "bg-amber-500",
+    "Social Media":   type === "dot" ? "bg-blue-500" : "bg-blue-500",
+    "Referral":       type === "dot" ? "bg-violet-500" : "bg-violet-500",
+    "Email":          type === "dot" ? "bg-pink-500" : "bg-pink-500",
+    "Sales Outreach": type === "dot" ? "bg-orange-500" : "bg-orange-500",
+    "Campaign":       type === "dot" ? "bg-cyan-500" : "bg-cyan-500",
+  }
+  return map[label] ?? "bg-gray-600"
 }
 
 // ── Sub-components ─────────────────────────────────────────────────────────────

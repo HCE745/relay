@@ -94,11 +94,46 @@ upload_file \
   "application/json"
 
 echo ""
-echo "=== Edge Gateway ==="
+echo "=== Edge Gateway v1.1.0 ==="
 upload_file \
-  "${REPO_ROOT}/packages/edge-gateway/dist/relay-edge-gateway-1.0.0.tar.gz" \
-  "stable/edge-gateway/relay-edge-gateway-1.0.0.tar.gz" \
-  "application/gzip"
+  "${REPO_ROOT}/packages/edge-gateway/dist/relay-edge-gateway-1.1.0.zip" \
+  "stable/edge-gateway/relay-edge-gateway-1.1.0.zip" \
+  "application/zip"
+
+echo ""
+echo "=== Allen-Bradley FT View ME Templates ==="
+upload_file \
+  "${REPO_ROOT}/packages/edge-gateway/dist/relay-ab-ftview-me-templates-1.0.0.zip" \
+  "stable/ab-ftview-me-templates/relay-ab-ftview-me-templates-1.0.0.zip" \
+  "application/zip"
+
+echo ""
+echo "=== Allen-Bradley FT View SE Components ==="
+upload_file \
+  "${REPO_ROOT}/packages/edge-gateway/dist/relay-ab-ftview-se-components-1.0.0.zip" \
+  "stable/ab-ftview-se-components/relay-ab-ftview-se-components-1.0.0.zip" \
+  "application/zip"
+
+echo ""
+echo "=== Allen-Bradley PanelView 800 Templates ==="
+upload_file \
+  "${REPO_ROOT}/packages/edge-gateway/dist/relay-ab-pv800-templates-1.0.0.zip" \
+  "stable/ab-pv800-templates/relay-ab-pv800-templates-1.0.0.zip" \
+  "application/zip"
+
+echo ""
+echo "=== Allen-Bradley PanelView 5000 Templates ==="
+upload_file \
+  "${REPO_ROOT}/packages/edge-gateway/dist/relay-ab-pv5000-templates-1.0.0.zip" \
+  "stable/ab-pv5000-templates/relay-ab-pv5000-templates-1.0.0.zip" \
+  "application/zip"
+
+echo ""
+echo "=== Allen-Bradley FT Optix Integration ==="
+upload_file \
+  "${REPO_ROOT}/packages/edge-gateway/dist/relay-ab-ftoptix-integration-1.0.0.zip" \
+  "stable/ab-ftoptix-integration/relay-ab-ftoptix-integration-1.0.0.zip" \
+  "application/zip"
 
 echo ""
 echo "=== Node-RED Package ==="

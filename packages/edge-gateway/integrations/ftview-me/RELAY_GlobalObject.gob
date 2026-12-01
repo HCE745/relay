@@ -3,6 +3,10 @@
   Relay Global Object for FactoryTalk View Machine Edition
   Compatible with: FT View ME 10.0+, PanelView Plus 6/7
 
+  VALIDATION STATUS: SOURCE FILE — Not runtime-tested on physical hardware.
+  Requires FactoryTalk View Studio ME (licensed). Import and runtime behavior
+  must be verified in your project environment before production use.
+
   Installation:
     1. Open your .med project in FactoryTalk View Studio Machine Edition.
     2. From the Explorer panel, navigate to Global Objects.

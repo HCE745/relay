@@ -126,11 +126,21 @@ export interface MappingRule {
   }
 }
 
+export interface HmiConfig {
+  /** CIDR ranges or exact IPs permitted to access the HMI. Empty array = allow all. */
+  allowedNetworks?: string[]
+  /** Max requests (assistance + suggestions combined) per minute per source IP. Default: 10. */
+  rateLimitPerMinute?: number
+  /** Seconds within which a repeated category from the same IP is treated as a duplicate. Default: 30. */
+  dedupWindowSeconds?: number
+}
+
 export interface GatewayConfig {
   deviceToken: string
   apiUrl: string
   orgSlug?: string
   port: number
+  hmi?: HmiConfig
   protocols: {
     mqtt?: MqttConfig
     opcua?: OpcUaConfig

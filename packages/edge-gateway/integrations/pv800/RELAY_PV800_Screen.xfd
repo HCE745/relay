@@ -3,6 +3,10 @@
   Relay Screen — PanelView 800 (Connected Components Workbench)
   Compatible with: CCW 13.0+, PanelView 800 (2711R series), 320×240 or 480×272
 
+  VALIDATION STATUS: SOURCE FILE — Not runtime-tested on physical hardware.
+  Requires Connected Components Workbench (licensed). Import and runtime behavior
+  must be verified in your project environment before production use.
+
   Installation:
     1. Open your CCW project.
     2. File → Import → HMI Screen → select this file.

@@ -3,6 +3,10 @@
   Relay Faceplate Library — FactoryTalk View Site Edition
   Compatible with: FT View SE 11.0+
 
+  VALIDATION STATUS: SOURCE FILE — Not runtime-tested on physical hardware.
+  Requires FactoryTalk View Studio SE (licensed). Import and runtime behavior
+  must be verified in your project environment before production use.
+
   Installation:
     1. In FT View Studio SE, navigate to the Global Objects library.
     2. Import this library file.

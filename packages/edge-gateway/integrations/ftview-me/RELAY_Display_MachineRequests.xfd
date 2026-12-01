@@ -3,6 +3,10 @@
   Relay Display: Machine Requests — FactoryTalk View Machine Edition (.xfd)
   Compatible with: FT View ME 10.0+, PanelView Plus 6/7 (600×480 and larger)
 
+  VALIDATION STATUS: SOURCE FILE — Not runtime-tested on physical hardware.
+  Requires FactoryTalk View Studio ME (licensed). Import and runtime behavior
+  must be verified in your project environment before production use.
+
   Installation:
     1. In FT View Studio ME, right-click Displays → Add Component Into Application.
     2. Select this file. The display "RELAY_MachineRequests" is imported.

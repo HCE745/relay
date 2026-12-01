@@ -76,12 +76,14 @@ function request(
   })
 }
 
-// ── Shared server (started once for the whole suite) ──────────────────────────
+// ── Shared servers ────────────────────────────────────────────────────────────
 
 const PORT = 13799
 const PORT2 = 13800
+const PORT3 = 13801
 let server: http.Server
 let server2: http.Server
+let server3: http.Server  // restricted IP allowlist
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
@@ -89,14 +91,15 @@ describe("LocalHmiConnector", () => {
   before(async () => {
     const { LocalHmiConnector } = await import("../connectors/local-hmi")
 
+    // Server 1: higher rate limit so test volume doesn't trigger it
     const app = express()
-    const hmi = new LocalHmiConnector(makeConfig(), mockRelay as unknown as import("../relay-client").RelayClient)
+    const hmi = new LocalHmiConnector(makeConfig({ hmi: { rateLimitPerMinute: 30 } }), mockRelay as unknown as import("../relay-client").RelayClient)
     hmi.register(app)
     server = await new Promise<http.Server>((r) => {
       const s = app.listen(PORT, () => r(s))
     })
 
-    // Second server with custom orgSlug for the orgSlug test
+    // Server 2: custom orgSlug
     const app2 = express()
     const hmi2 = new LocalHmiConnector(
       makeConfig({ orgSlug: "press-line-7" }),
@@ -106,15 +109,27 @@ describe("LocalHmiConnector", () => {
     server2 = await new Promise<http.Server>((r) => {
       const s = app2.listen(PORT2, () => r(s))
     })
+
+    // Server 3: IP allowlist that blocks 127.0.0.1
+    const app3 = express()
+    const hmi3 = new LocalHmiConnector(
+      makeConfig({ hmi: { allowedNetworks: ["192.168.99.0/24"] } }),
+      mockRelay as unknown as import("../relay-client").RelayClient,
+    )
+    hmi3.register(app3)
+    server3 = await new Promise<http.Server>((r) => {
+      const s = app3.listen(PORT3, () => r(s))
+    })
   })
 
   after(async () => {
-    // closeAllConnections() terminates keep-alive connections immediately (Node 18.2+)
     server.closeAllConnections()
     server2.closeAllConnections()
+    server3.closeAllConnections()
     await Promise.all([
       new Promise<void>((r) => server.close(() => r())),
       new Promise<void>((r) => server2.close(() => r())),
+      new Promise<void>((r) => server3.close(() => r())),
     ])
   })
 
@@ -162,7 +177,6 @@ describe("LocalHmiConnector", () => {
     })
     const { id } = post.data as { id: string }
 
-    // Wait for async cloud dispatch
     await new Promise((r) => setTimeout(r, 150))
 
     const get = await request("GET", `http://localhost:${PORT}/hmi/api/request/${id}`)
@@ -187,20 +201,20 @@ describe("LocalHmiConnector", () => {
     assert.strictEqual(data.cloudConfirmed, false)
   })
 
-  it("machine_down submits with high priority", async () => {
+  it("safety submits with high priority", async () => {
     lastReportedPayload = null; reportShouldFail = false
     await request("POST", `http://localhost:${PORT}/hmi/api/request`, {
-      category: "machine_down",
+      category: "safety",
     })
     await new Promise((r) => setTimeout(r, 150))
     const payload = lastReportedPayload as { priority: string }
     assert.strictEqual(payload?.priority, "high")
   })
 
-  it("maintenance submits with normal priority", async () => {
+  it("it submits with normal priority", async () => {
     lastReportedPayload = null; reportShouldFail = false
     await request("POST", `http://localhost:${PORT}/hmi/api/request`, {
-      category: "maintenance",
+      category: "it",
     })
     await new Promise((r) => setTimeout(r, 150))
     const payload = lastReportedPayload as { priority: string }
@@ -210,7 +224,7 @@ describe("LocalHmiConnector", () => {
   it("note is included in reported payload", async () => {
     lastReportedPayload = null; reportShouldFail = false
     await request("POST", `http://localhost:${PORT}/hmi/api/request`, {
-      category: "quality",
+      category: "supervisor",
       note: "Measurement out of spec on station 4",
     })
     await new Promise((r) => setTimeout(r, 150))
@@ -221,5 +235,44 @@ describe("LocalHmiConnector", () => {
   it("HTML page includes machine name from orgSlug", async () => {
     const res = await request("GET", `http://localhost:${PORT2}/hmi`)
     assert.ok((res.data as string).includes("press-line-7"))
+  })
+
+  it("POST /hmi/api/suggestion with text returns captured status", async () => {
+    lastReportedPayload = null; reportShouldFail = false
+    const res = await request("POST", `http://localhost:${PORT}/hmi/api/suggestion`, {
+      text: "We should label the tool storage bins more clearly",
+    })
+    assert.strictEqual(res.status, 200)
+    const body = res.data as { id: string; status: string }
+    assert.strictEqual(body.status, "captured")
+    assert.ok(typeof body.id === "string")
+  })
+
+  it("POST /hmi/api/suggestion with empty text returns 400", async () => {
+    const res = await request("POST", `http://localhost:${PORT}/hmi/api/suggestion`, { text: "" })
+    assert.strictEqual(res.status, 400)
+  })
+
+  it("submitted suggestion is eventually retrievable by id", async () => {
+    lastReportedPayload = null; reportShouldFail = false
+    const post = await request("POST", `http://localhost:${PORT}/hmi/api/suggestion`, {
+      text: "Add a water station near press line 3",
+    })
+    const { id } = post.data as { id: string }
+
+    await new Promise((r) => setTimeout(r, 150))
+
+    const get = await request("GET", `http://localhost:${PORT}/hmi/api/suggestion/${id}`)
+    assert.strictEqual(get.status, 200)
+    const data = get.data as { id: string; cloudConfirmed: boolean }
+    assert.strictEqual(data.id, id)
+    assert.strictEqual(data.cloudConfirmed, true)
+  })
+
+  it("POST /hmi/api/request returns 403 when source IP is not in allowedNetworks", async () => {
+    const res = await request("POST", `http://localhost:${PORT3}/hmi/api/request`, {
+      category: "maintenance",
+    })
+    assert.strictEqual(res.status, 403)
   })
 })

@@ -3,6 +3,10 @@
   Relay Display: Issue / Suggestion Entry — FactoryTalk View Machine Edition (.xfd)
   Compatible with: FT View ME 10.0+, PanelView Plus 7 Performance and 7 Standard (keyboard-capable)
 
+  VALIDATION STATUS: SOURCE FILE — Not runtime-tested on physical hardware.
+  Requires FactoryTalk View Studio ME (licensed). Import and runtime behavior
+  must be verified in your project environment before production use.
+
   This display provides a string-entry form for detailed issue reporting and suggestions.
   For one-touch requests, use RELAY_Display_MachineRequests.xfd instead.
 

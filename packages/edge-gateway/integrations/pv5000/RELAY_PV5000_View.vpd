@@ -3,6 +3,10 @@
   Relay View — PanelView 5000 (Studio 5000 View Designer)
   Compatible with: Studio 5000 View Designer 5.0+, PanelView 5310 / 5510
 
+  VALIDATION STATUS: SOURCE FILE — Not runtime-tested on physical hardware.
+  Requires Studio 5000 View Designer (licensed). Import and runtime behavior
+  must be verified in your project environment before production use.
+
   Installation:
     1. Open your View Designer project in Studio 5000 View Designer.
     2. Right-click Views → Import → select this .vpd file.

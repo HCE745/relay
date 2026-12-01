@@ -1,6 +1,10 @@
 // Relay FactoryTalk Optix Integration — NetLogic Script
 // Compatible with: FactoryTalk Optix 1.4+ (Studio / Runtime)
 //
+// VALIDATION STATUS: SOURCE FILE — Not runtime-tested on physical hardware.
+// Requires FactoryTalk Optix Studio (licensed). Functionality must be verified
+// in your project environment before production use.
+//
 // Installation:
 //   1. In FactoryTalk Optix Studio, add a new NetLogic node to your project.
 //   2. Paste this script into the NetLogic editor, or import RelayNetLogic.cs.

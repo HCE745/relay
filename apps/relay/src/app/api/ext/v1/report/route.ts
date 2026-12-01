@@ -26,6 +26,9 @@ import { compare } from "bcryptjs"
 import { prisma } from "@/lib/prisma"
 import { normalizeCredential, computeCredentialIndex } from "@/lib/credential-hmac"
 import { getIP } from "@/lib/ratelimit"
+import { autoRouteIssue } from "@/lib/routing"
+import { dispatchNotificationRules, parseNotificationRules } from "@/lib/notification-rules"
+import { sendPushNotification } from "@/lib/push-notifications"
 
 const VALID_CATEGORIES = [
   "INJURY", "EQUIPMENT_BREAKDOWN", "MAINTENANCE", "SAFETY", "SUPPLY_SHORTAGE",
@@ -297,6 +300,65 @@ export async function POST(req: NextRequest) {
     where: { id: device.id },
     data:  { lastHeartbeatAt: new Date(), lastIpAddress: ip },
   }).catch(() => undefined)
+
+  // ── Auto-routing + assignee notification (fire-and-forget) ──────────────
+  void (async () => {
+    try {
+      const routing = await autoRouteIssue({
+        organizationId: device.organizationId,
+        category,
+        priority,
+        locationId:   locationId ?? null,
+        departmentId: departmentId ?? null,
+      })
+      if (routing.userId) {
+        await prisma.issue.update({
+          where: { id: issue.id },
+          data:  { assignedToId: routing.userId },
+        })
+        await prisma.notification.create({
+          data: {
+            userId:         routing.userId,
+            organizationId: device.organizationId,
+            issueId:        issue.id,
+            type:           "ISSUE_ASSIGNED",
+            title:          "New Issue Assigned",
+            message:        routing.ruleName
+              ? `Auto-routed to you via rule "${routing.ruleName}": ${title}`
+              : `You've been assigned issue: ${title}`,
+          },
+        })
+        void sendPushNotification(
+          routing.userId,
+          "New Issue Assigned",
+          routing.ruleName
+            ? `Auto-routed via "${routing.ruleName}": ${title}`
+            : `You've been assigned: ${title}`,
+          { url: `/issues/${issue.id}`, issueId: issue.id },
+        )
+      }
+
+      // Custom notification rules
+      const org = await prisma.organization.findUnique({
+        where:  { id: device.organizationId },
+        select: { notificationRulesConfig: true },
+      })
+      const rules = parseNotificationRules(org?.notificationRulesConfig)
+      if (rules.length > 0) {
+        void dispatchNotificationRules({
+          id:             issue.id,
+          title,
+          priority,
+          category,
+          locationId:     locationId ?? null,
+          departmentId:   departmentId ?? null,
+          organizationId: device.organizationId,
+        }, rules)
+      }
+    } catch (err) {
+      console.error("[ext/v1/report] Post-create dispatch failed for issue", issue.id, err)
+    }
+  })()
 
   return NextResponse.json({ ok: true, issueId: issue.id }, { status: 201 })
 }

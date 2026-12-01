@@ -2,16 +2,32 @@
 
 Report issues and request assistance from Tulip apps directly to Relay Cloud.
 
+> **Note on the included JSON file:** `relay-connector.json` is a **configuration reference** only. Tulip does not have a JSON connector import feature — connectors must be created manually through the Tulip UI. Use the JSON file as a guide for field values.
+
 ## Setup
 
 1. In your Tulip workspace, go to **Settings → Connectors**.
 2. Click **+ Create Connector** and select **HTTP**.
-3. Import the `relay-connector.json` configuration, or configure manually:
+3. Enter the following values manually (refer to `relay-connector.json` for the full field list):
    - **Name**: Relay
    - **Base URL**: `https://app.getrelay.software/api/ext/v1`
    - **Authentication**: Header → `Authorization: Bearer {deviceToken}`
 4. Enter your Relay device token (from Settings → External Devices in Relay).
-5. Click **Test** to verify the connection.
+5. Under **Functions**, add `reportIssue`:
+   - **Method**: POST
+   - **Path**: `/report`
+   - **Body** (JSON):
+     ```json
+     {
+       "title":          "{ input.title }",
+       "category":       "{ input.category }",
+       "priority":       "{ input.priority }",
+       "stationId":      "{ input.stationId }",
+       "idempotencyKey": "{ input.idempotencyKey }"
+     }
+     ```
+   - **Outputs**: map `body.issueId` → `issueId` (string)
+6. Click **Test** to verify the connection.
 
 ## Using in an App
 
@@ -40,6 +56,7 @@ On Button Press:
 
 ## Validation Status
 
-- **Simulation tested**: Yes — connector configuration and API integration verified against the Relay staging API.
-- **Physical hardware validation pending**: Testing in a live Tulip workspace has not been performed.
+- **Simulation tested**: API integration verified against the Relay staging API.
+- **Tulip workspace validation**: Not yet performed in an actual Tulip environment.
+- **JSON import**: Tulip does NOT support connector import from JSON. The included `relay-connector.json` is a configuration reference document only.
 - **Manufacturer approval**: Not required — Tulip supports custom HTTP connectors natively.

@@ -8,6 +8,7 @@ on:
       - "packages/edge-gateway/**"
       - "packages/node-red-relay/**"
       - ".github/workflows/integration-packages.yml"
+      - "packages/android-sdk/**"
   workflow_dispatch:
     inputs:
       publish_channel:
@@ -310,7 +311,7 @@ jobs:
             relay-ab-ftview-se-components-1.0.0.zip \
             relay-ab-pv800-templates-1.0.0.zip \
             relay-ab-pv5000-templates-1.0.0.zip \
-            relay-ab-ftoptix-integration-1.0.0.zip \
+            relay-ab-ftoptix-integration-1.1.0.zip \
             > ab-checksums.sha256
           cat ab-checksums.sha256
 
@@ -348,7 +349,7 @@ jobs:
           upload_ab "${D}/relay-ab-ftview-se-components-1.0.0.zip" "ab-ftview-se-components"
           upload_ab "${D}/relay-ab-pv800-templates-1.0.0.zip"      "ab-pv800-templates"
           upload_ab "${D}/relay-ab-pv5000-templates-1.0.0.zip"     "ab-pv5000-templates"
-          upload_ab "${D}/relay-ab-ftoptix-integration-1.0.0.zip"  "ab-ftoptix-integration"
+          upload_ab "${D}/relay-ab-ftoptix-integration-1.1.0.zip"  "ab-ftoptix-integration"
 
       - name: Upload CI artifacts
         uses: actions/upload-artifact@v4
@@ -359,11 +360,73 @@ jobs:
             packages/edge-gateway/dist/ab-checksums.sha256
           retention-days: 90
 
+  # ── Android SDK ───────────────────────────────────────────────────────────
+  android-sdk:
+    name: Android SDK
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+    defaults:
+      run:
+        working-directory: packages/integrations/android-sdk
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute checksums
+        run: |
+          sha256sum dist/*.zip > dist/checksums.sha256
+          cat dist/checksums.sha256
+
+      - name: Upload to Supabase Storage
+        if: env.SUPABASE_URL != ''
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          SUPABASE_URL="$(printf '%s' "${SUPABASE_URL}" | tr -d '\r\n')"
+          CHANNEL="${{ github.event.inputs.publish_channel || 'stable' }}"
+          BUCKET_RESP=$(curl -s -w "\n%{http_code}" -X POST \
+            "${SUPABASE_URL}/storage/v1/bucket" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{"id":"integration-packages","name":"integration-packages","public":false}')
+          HTTP=$(echo "$BUCKET_RESP" | tail -1)
+          BODY=$(echo "$BUCKET_RESP" | head -1)
+          [ "$HTTP" = "200" ] || [ "$HTTP" = "409" ] || \
+            { [ "$HTTP" = "400" ] && echo "$BODY" | grep -q "BucketAlreadyExists"; } || \
+            { echo "Bucket error: HTTP $HTTP | $BODY"; exit 1; }
+          echo "Bucket ready"
+          for FILE in dist/*.zip; do
+            [ -f "$FILE" ] || continue
+            FNAME=$(basename "$FILE")
+            curl -s -o /dev/null -w "Upload $FNAME: %{http_code}\n" -X POST \
+              "${SUPABASE_URL}/storage/v1/object/integration-packages/${CHANNEL}/android-sdk/${FNAME}" \
+              -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+              -H "Content-Type: application/zip" \
+              -H "x-upsert: true" \
+              --data-binary "@${FILE}"
+          done
+          if [ -f "dist/checksums.sha256" ]; then
+            curl -s -o /dev/null -w "Upload checksums.sha256: %{http_code}\n" -X POST \
+              "${SUPABASE_URL}/storage/v1/object/integration-packages/${CHANNEL}/android-sdk/checksums.sha256" \
+              -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+              -H "Content-Type: text/plain" \
+              -H "x-upsert: true" \
+              --data-binary "@dist/checksums.sha256"
+          fi
+
+      - name: Upload CI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-sdk
+          path: packages/integrations/android-sdk/dist/
+          retention-days: 90
+
   # ── Integration test: API smoke test ─────────────────────────────────────
   smoke-test:
     name: API Smoke Test
     runs-on: ubuntu-latest
-    needs: [edge-gateway, node-red-relay, ab-packages]
+    needs: [edge-gateway, node-red-relay, ab-packages, android-sdk]
     if: github.ref == 'refs/heads/main'
 
     steps:
@@ -392,7 +455,7 @@ jobs:
   publish-summary:
     name: Build Summary
     runs-on: ubuntu-latest
-    needs: [wincc-unified-cwc, tulip-connector, edge-gateway, node-red-relay, ab-packages]
+    needs: [wincc-unified-cwc, tulip-connector, edge-gateway, node-red-relay, ab-packages, android-sdk]
     if: always()
 
     steps:
@@ -407,6 +470,7 @@ jobs:
           echo "| Edge Gateway v1.1.0 | ${{ needs.edge-gateway.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Node-RED Package | ${{ needs.node-red-relay.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Allen-Bradley HMI Packages (5) | ${{ needs.ab-packages.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Android SDK | ${{ needs.android-sdk.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "Packages distributed via Supabase Storage (bucket: integration-packages)." >> $GITHUB_STEP_SUMMARY
           echo "Add SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY as GitHub Actions secrets to enable automatic upload." >> $GITHUB_STEP_SUMMARY

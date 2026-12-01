@@ -1,76 +1,81 @@
 {
-  "type": "object",
+  "type": "customWebControl",
   "name": "RelayReport",
+  "displayName": "Relay Issue Report",
   "version": "1.0.0",
   "description": "Relay issue reporting control for WinCC Unified. Embeds the Relay External Device reporting interface as a reusable HMI widget.",
   "vendor": "Relay",
+  "resources": {
+    "entryPoint": "index.html",
+    "files": ["index.html"]
+  },
   "properties": [
     {
       "name": "DeviceToken",
-      "type": "String",
+      "dataType": "STRING",
       "access": "ReadWrite",
-      "description": "Relay External Device bearer token. Generate via Relay admin panel → Settings → External Devices.",
+      "description": "Relay External Device bearer token. Generate via Relay admin → Settings → External Devices.",
       "defaultValue": ""
     },
     {
       "name": "ApiUrl",
-      "type": "String",
+      "dataType": "STRING",
       "access": "ReadWrite",
       "description": "Relay API base URL.",
       "defaultValue": "https://app.getrelay.software"
     },
     {
       "name": "OrgName",
-      "type": "String",
+      "dataType": "STRING",
       "access": "ReadWrite",
       "description": "Organization name displayed in the control header.",
       "defaultValue": "Report Issue"
     },
     {
       "name": "StationId",
-      "type": "String",
+      "dataType": "STRING",
       "access": "ReadWrite",
       "description": "Workstation or machine identifier. Attached to every reported issue.",
       "defaultValue": ""
     },
     {
       "name": "LocationId",
-      "type": "String",
+      "dataType": "STRING",
       "access": "ReadWrite",
       "description": "Relay location ID to associate with reported issues.",
       "defaultValue": ""
     },
     {
       "name": "DepartmentId",
-      "type": "String",
+      "dataType": "STRING",
       "access": "ReadWrite",
       "description": "Relay department ID to associate with reported issues.",
       "defaultValue": ""
     },
     {
       "name": "Mode",
-      "type": "String",
+      "dataType": "STRING",
       "access": "ReadWrite",
-      "description": "Display mode: 'full' (all fields), 'compact' (category buttons + title), 'andon' (category buttons only, one-tap reporting).",
+      "description": "Display mode: 'full' (all fields), 'compact' (category buttons + title), 'andon' (category buttons only).",
       "defaultValue": "full"
     },
     {
       "name": "Categories",
-      "type": "String",
+      "dataType": "STRING",
       "access": "ReadWrite",
       "description": "Comma-separated list of issue categories shown in compact/andon mode.",
       "defaultValue": "EQUIPMENT_BREAKDOWN,MAINTENANCE,SAFETY,GENERAL"
     },
     {
       "name": "DefaultTitle",
-      "type": "String",
+      "dataType": "STRING",
       "access": "ReadWrite",
-      "description": "Pre-filled issue title. Use in andon mode where operators tap a category button.",
+      "description": "Pre-filled issue title.",
       "defaultValue": ""
     },
     {
       "name": "DefaultCategory",
-      "type": "String",
+      "dataType": "STRING",
       "access": "ReadWrite",
       "description": "Pre-selected category.",
       "defaultValue": "GENERAL"
@@ -79,7 +84,17 @@
   "events": [
     {
       "name": "OnReported",
-      "description": "Fired when an issue is successfully submitted. Event data: { issueId: string }"
+      "description": "Fired when an issue is successfully submitted.",
+      "parameters": [
+        { "name": "issueId", "dataType": "STRING" }
+      ]
+    },
+    {
+      "name": "OnError",
+      "description": "Fired when submission fails.",
+      "parameters": [
+        { "name": "message", "dataType": "STRING" }
+      ]
     }
   ]
 }

@@ -28,8 +28,8 @@ const PACKAGE_REGISTRY: Record<string, PackageMeta> = {
     filename: "relay-wincc-unified-cwc-1.0.0.zip",
     version: "1.0.0",
     channel: "stable",
-    sha256: "1063cfd15c2f413974302535e430b78c796b1c70828650f33042564e574ee65e",
-    releaseNotes: "Initial release. Requires WinCC Unified V17+.",
+    sha256: "d956932887f1ebe777f754a9f71357b9da5ee5a5132250bd0f49ab226cb30297",
+    releaseNotes: "v1.0.0 (updated): Fixed manifest.json — now uses Siemens CWC format (type: customWebControl, resources.entryPoint, dataType: STRING). Fixed property injection — replaced window.relayConfig with Siemens postMessage API (SiemensHMI.properties). Fixed event dispatch — fires SiemensHMI.event OnReported/OnError to WinCC. URL params still work for direct browser testing. Requires WinCC Unified V17+.",
   },
   "ignition-module": {
     filename: "relay-ignition-module-1.0.0.jar",
@@ -43,7 +43,7 @@ const PACKAGE_REGISTRY: Record<string, PackageMeta> = {
     version: "1.0.0",
     channel: "stable",
     sha256: null,
-    releaseNotes: "HTTP connector configuration. Import via Tulip workspace connector settings.",
+    releaseNotes: "HTTP connector configuration reference. Tulip does not support JSON import — configure manually via Tulip Settings → Connectors. See relay-connector.json for field values.",
   },
   "edge-gateway": {
     filename: "relay-edge-gateway-1.1.0.zip",
@@ -81,11 +81,18 @@ const PACKAGE_REGISTRY: Record<string, PackageMeta> = {
     releaseNotes: "PanelView 5000 view source (.vpd) for Studio 5000 View Designer 5.0+. ControlLogix/CompactLogix tag bindings included. Source file — requires View Designer license to compile. Not runtime-tested on hardware.",
   },
   "ab-ftoptix-integration": {
-    filename: "relay-ab-ftoptix-integration-1.0.0.zip",
+    filename: "relay-ab-ftoptix-integration-1.1.0.zip",
+    version: "1.1.0",
+    channel: "stable",
+    sha256: "93985ccda3582f2a03d2f4703a723c07343752ab43f4b1fc8fa41f68a96932be",
+    releaseNotes: "v1.1.0: Improved RelayNetLogic.cs — proper Stop() handler deregistration, duplicate-press cooldown (3 s), LongRunningTask-based 30 s health check, GatewayOnline/StatusText feedback variables, corrected VariableChangeEventHandler registration. Added INSTALL.md with step-by-step Studio setup and emulator testing guide including cloud Studio/local gateway network workaround. Source file — requires FT Optix Studio 1.4+.",
+  },
+  "android-sdk": {
+    filename: "relay-android-sdk-1.0.0.zip",
     version: "1.0.0",
     channel: "stable",
-    sha256: "f7638165b598cdcfbe1665b0c54011fa96913be886b17a7ee25d08376ee02d2f",
-    releaseNotes: "FactoryTalk Optix NetLogic C# script. Submits one-touch requests to the local gateway HTTP API. Source file — requires FT Optix Studio (licensed). Requires gateway v1.1.0+. Not runtime-tested on hardware.",
+    sha256: "5f9af3e5aa7b2e92f87da670727c91367483b717468739a9037567d98361f93c",
+    releaseNotes: "v1.0.0: RelayClient.java (HTTP POST to Relay Cloud or Edge Gateway, background threading, callback on main thread). RelayAndonButton.java (drop-in XML widget with spinner, success/fail flash, 3 s cooldown). No external dependencies. Android API 21+ (Android 5.0+). Source only — no pre-built AAR. Build with Android Studio or Gradle.",
   },
   "node-red-contrib-relay": {
     filename: "node-red-contrib-relay-1.0.0.tgz",

@@ -219,52 +219,100 @@
 <div class="relay-toast" id="toast"></div>
 
 <script>
-// ── Configuration (injected by WinCC Unified or set via URL params) ──────────
+// ── Configuration — WinCC Unified Custom Web Control ──────────────────────
 //
-// WinCC Unified Custom Web Controls receive properties via window.relayConfig
-// set before the iframe/control loads. Alternatively, URL parameters are used
-// for direct HMI browser embedding.
+// WinCC Unified injects properties via the window.postMessage API when this
+// control is hosted as a Custom Web Control (CWC). The runtime sends a message
+// with type "SiemensHMI.properties" containing an object with property values
+// keyed by the names declared in manifest.json.
 //
-// Properties:
-//   deviceToken    — Relay External Device API bearer token (required)
-//   apiUrl         — API base URL (default: https://app.getrelay.software)
-//   orgName        — Display name shown in the header
-//   stationId      — Workstation/machine identifier appended to reports
-//   locationId     — Relay location ID to associate with reported issues
-//   departmentId   — Relay department ID to associate with reported issues
-//   mode           — "full" (default) | "compact" | "andon"
-//   categories     — Comma-separated list of allowed categories (compact/andon mode)
-//   defaultTitle   — Pre-filled issue title (andon mode)
-//   defaultCategory — Pre-selected category
-//   compact        — "1" to hide description field
+// URL parameters are accepted as a fallback for direct browser testing outside
+// of WinCC (e.g. /index.html?deviceToken=abc123&mode=andon).
 //
-// URL param examples:
-//   /relay-embedded.html?deviceToken=abc123&orgName=Plant+A&mode=andon&categories=EQUIPMENT_BREAKDOWN,SAFETY
+// Do NOT use window.relayConfig for WinCC integration — that is not part of
+// the Siemens CWC API and will not be populated by WinCC Unified.
 
 (function() {
   "use strict";
 
-  // ── Config resolution ────────────────────────────────────────────────────
-  var cfg = window.relayConfig || {};
+  // ── Default config (overridden by postMessage or URL params) ─────────────
+  var config = {
+    deviceToken:     "",
+    apiUrl:          "https://app.getrelay.software",
+    orgName:         "Report Issue",
+    stationId:       "",
+    locationId:      "",
+    departmentId:    "",
+    mode:            "full",
+    categories:      "EQUIPMENT_BREAKDOWN,MAINTENANCE,SAFETY,GENERAL",
+    defaultTitle:    "",
+    defaultCategory: "GENERAL",
+  };
 
+  // ── URL-param fallback (for testing outside WinCC) ───────────────────────
   function urlParam(name) {
     var m = new RegExp("[?&]" + name + "=([^&]*)").exec(location.search);
     return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : null;
   }
 
-  var TOKEN      = cfg.deviceToken   || urlParam("deviceToken")   || "";
-  var API_URL    = cfg.apiUrl        || urlParam("apiUrl")        || "https://app.getrelay.software";
-  var ORG_NAME   = cfg.orgName       || urlParam("orgName")       || "Report Issue";
-  var STATION_ID = cfg.stationId     || urlParam("stationId")     || "";
-  var LOCATION_ID= cfg.locationId    || urlParam("locationId")    || "";
-  var DEPT_ID    = cfg.departmentId  || urlParam("departmentId")  || "";
-  var MODE       = cfg.mode          || urlParam("mode")          || "full";
-  var CATS_RAW   = cfg.categories    || urlParam("categories")    || "EQUIPMENT_BREAKDOWN,MAINTENANCE,SAFETY,GENERAL";
-  var DEF_TITLE  = cfg.defaultTitle  || urlParam("defaultTitle")  || "";
-  var DEF_CAT    = cfg.defaultCategory || urlParam("defaultCategory") || "GENERAL";
-  var IS_COMPACT = cfg.compact === "1" || urlParam("compact") === "1";
+  Object.keys(config).forEach(function(key) {
+    var v = urlParam(key);
+    if (v !== null) config[key] = v;
+  });
 
-  var CATEGORIES  = CATS_RAW.split(",").map(function(s){ return s.trim(); }).filter(Boolean);
+  // ── WinCC Unified CWC property injection via postMessage ─────────────────
+  // WinCC Unified sends a "SiemensHMI.properties" message when the control
+  // loads and whenever a bound tag value changes.
+  window.addEventListener("message", function(event) {
+    if (!event.data || typeof event.data !== "object") return;
+
+    var msg = event.data;
+
+    // Initial property injection and tag-change updates
+    if (msg.type === "SiemensHMI.properties" && msg.properties) {
+      var props = msg.properties;
+      if (props.DeviceToken     !== undefined) config.deviceToken     = String(props.DeviceToken);
+      if (props.ApiUrl          !== undefined) config.apiUrl          = String(props.ApiUrl);
+      if (props.OrgName         !== undefined) config.orgName         = String(props.OrgName);
+      if (props.StationId       !== undefined) config.stationId       = String(props.StationId);
+      if (props.LocationId      !== undefined) config.locationId      = String(props.LocationId);
+      if (props.DepartmentId    !== undefined) config.departmentId    = String(props.DepartmentId);
+      if (props.Mode            !== undefined) config.mode            = String(props.Mode);
+      if (props.Categories      !== undefined) config.categories      = String(props.Categories);
+      if (props.DefaultTitle    !== undefined) config.defaultTitle    = String(props.DefaultTitle);
+      if (props.DefaultCategory !== undefined) config.defaultCategory = String(props.DefaultCategory);
+      applyConfig();
+    }
+  });
+
+  // ── Live variable aliases — updated by applyConfig() ────────────────────
+  var TOKEN, API_URL, ORG_NAME, STATION_ID, LOCATION_ID, DEPT_ID;
+  var MODE, CATS_RAW, DEF_TITLE, DEF_CAT, IS_COMPACT;
+  var CATEGORIES;
+
+  function applyConfig() {
+    TOKEN      = config.deviceToken;
+    API_URL    = config.apiUrl;
+    ORG_NAME   = config.orgName;
+    STATION_ID = config.stationId;
+    LOCATION_ID= config.locationId;
+    DEPT_ID    = config.departmentId;
+    MODE       = config.mode;
+    CATS_RAW   = config.categories;
+    DEF_TITLE  = config.defaultTitle;
+    DEF_CAT    = config.defaultCategory;
+    IS_COMPACT = false;
+    CATEGORIES = CATS_RAW.split(",").map(function(s){ return s.trim(); }).filter(Boolean);
+
+    // Refresh live UI elements
+    var orgEl = document.getElementById("orgName");
+    if (orgEl) orgEl.textContent = ORG_NAME;
+    var wsEl = document.getElementById("wsLabel");
+    if (wsEl) wsEl.textContent = STATION_ID ? "Station: " + STATION_ID : "";
+  }
+
+  // Apply defaults + URL params immediately
+  applyConfig();
 
   var CATEGORY_LABELS = {
     "GENERAL": "General",
@@ -280,25 +328,18 @@
   };
 
   // ── UI initialisation ────────────────────────────────────────────────────
-  document.getElementById("orgName").textContent = ORG_NAME;
-
-  if (STATION_ID) {
-    document.getElementById("wsLabel").textContent = "Station: " + STATION_ID;
-  }
-
   if (DEF_TITLE) {
-    document.getElementById("titleInput").value = DEF_TITLE;
+    var inp = document.getElementById("titleInput");
+    if (inp) inp.value = DEF_TITLE;
   }
 
   if (DEF_CAT) {
     var sel = document.getElementById("categorySelect");
-    for (var i = 0; i < sel.options.length; i++) {
-      if (sel.options[i].value === DEF_CAT) { sel.selectedIndex = i; break; }
+    if (sel) {
+      for (var i = 0; i < sel.options.length; i++) {
+        if (sel.options[i].value === DEF_CAT) { sel.selectedIndex = i; break; }
+      }
     }
-  }
-
-  if (IS_COMPACT) {
-    document.getElementById("descField").style.display = "none";
   }
 
   // Compact/andon mode: show quick category buttons
@@ -409,21 +450,37 @@
           document.getElementById("titleInput").value = DEF_TITLE || "";
         if (document.getElementById("descInput"))
           document.getElementById("descInput").value = "";
-        // Notify WinCC (if running as a Custom Web Control)
-        if (window.parent && window.parent !== window) {
-          try {
-            var resp = JSON.parse(xhr.responseText);
-            window.parent.postMessage({ type: "relay:reported", issueId: resp.issueId }, "*");
-          } catch(e) {}
-        }
+        // Fire OnReported event to WinCC Unified via the CWC message bus
+        try {
+          var resp = JSON.parse(xhr.responseText);
+          var issueId = (resp && resp.issueId) ? String(resp.issueId) : "";
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({
+              type: "SiemensHMI.event",
+              eventName: "OnReported",
+              parameters: { issueId: issueId }
+            }, "*");
+          }
+        } catch(e) {}
         setTimeout(function(){ setStatus("", "Idle"); }, 3000);
       } else {
         setStatus("err", "Error");
+        var errMsg;
         try {
           var e = JSON.parse(xhr.responseText);
-          showToast("error", e.error || ("Error " + xhr.status));
+          errMsg = e.error || ("Error " + xhr.status);
         } catch(ex) {
-          showToast("error", "Error " + xhr.status);
+          errMsg = "Error " + xhr.status;
+        }
+        showToast("error", errMsg);
+        if (window.parent && window.parent !== window) {
+          try {
+            window.parent.postMessage({
+              type: "SiemensHMI.event",
+              eventName: "OnError",
+              parameters: { message: errMsg }
+            }, "*");
+          } catch(e) {}
         }
         setTimeout(function(){ setStatus("", "Idle"); }, 3000);
       }

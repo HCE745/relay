@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Maven Assembly Descriptor — Relay Ignition Module
+  Packages the module JAR + module.xml into the .modl ZIP format required by
+  Inductive Automation Ignition's module installer.
+
+  Build with:
+    mvn package
+  Output: target/relay-ignition-module-1.0.0.modl
+
+  Note: Ignition .modl files are ZIP archives. This descriptor collects:
+    - The compiled module JAR (relay-ignition-module-1.0.0.jar)
+    - The module descriptor (module.xml)
+-->
+<assembly xmlns="http://maven.apache.org/ASSEMBLY/2.1.1"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/ASSEMBLY/2.1.1
+            https://maven.apache.org/xsd/assembly-2.1.1.xsd">
+
+  <id>modl</id>
+  <formats>
+    <format>zip</format>
+  </formats>
+  <includeBaseDirectory>false</includeBaseDirectory>
+
+  <!-- Module JAR from build output -->
+  <files>
+    <file>
+      <source>${project.build.directory}/${project.build.finalName}.jar</source>
+      <destName>relay-ignition-module-${project.version}.jar</destName>
+    </file>
+    <file>
+      <source>src/main/resources/module.xml</source>
+      <destName>module.xml</destName>
+    </file>
+  </files>
+
+</assembly>

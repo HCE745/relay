@@ -6,6 +6,29 @@ This document is the single source of outstanding development work. It is update
 
 ---
 
+## Deployed: Website Analytics v2 — Engagement + Sales CRM Access (45903b6, 2026-12-01)
+
+**Website Analytics v2**
+- Migration 0081: 7 new columns on WebsiteVisit (hostname, os, engagementMs, previousPage, isEntry, isInternal, exclusionReason) + 2 indexes
+- Visibility-aware engagement tracking: sendBeacon on tab hide/unload; pauses when tab is backgrounded
+- POST `/api/track/engagement`: idempotent update (only increases, capped at 1h); returns visitId
+- POST `/api/track/pageview` now awaits create + returns visitId; adds OS parsing, internal detection, entry detection
+- Internal traffic exclusion: INTERNAL_IPS env var, relay_internal=1 cookie, session= cookie (customers + CRM users), .vercel.app preview hosts
+- GET/POST/DELETE `/api/track/internal-opt-out`: persistent browser-level opt-out cookie (1yr)
+- GET `/api/sales/website-analytics`: full analytics accessible to all CRM roles (not super-admin-only); bounce rate, avg engagement, entry pages, conversion funnel, previous-period comparison, OS breakdown
+- GET `/api/sales/website-analytics/sessions/[sessionId]`: chronological session detail view
+- POST `/api/sales/website-analytics/exclude`: superAdmin-only bulk internal marking
+- `/sales/website-analytics` dashboard and `/sales/website-analytics/sessions/[id]` detail pages
+- Website Analytics nav item added to sales CRM sidebar (Globe icon)
+
+**Verification (production)**
+- visitId returned from pageview; hostname and os written to DB ✓
+- engagementMs updates via sendBeacon ✓
+- Authenticated session (session= cookie) → isInternal=true, exclusionReason=authenticated_session ✓
+- All analytics routes → 307 redirect for unauthenticated requests ✓
+
+---
+
 ## Deployed: Website Analytics + Integration Catalog (1ed8b6c + 86bc090, 2026-12-01)
 
 **Website Visitor Analytics**

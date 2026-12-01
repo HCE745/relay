@@ -491,6 +491,9 @@ importers:
       dotenv:
         specifier: 16.4.7
         version: 16.4.7
+      ethernet-ip:
+        specifier: ^2.0.0
+        version: 2.0.0
       express:
         specifier: 4.21.2
         version: 4.21.2
@@ -517,7 +520,7 @@ importers:
         specifier: 5.0.0
         version: 5.0.0
       '@types/node':
-        specifier: 22.10.5
+        specifier: ^22.10.5
         version: 22.10.5
       ts-node:
         specifier: 10.9.2
@@ -4368,6 +4371,10 @@ packages:
   etag@1.8.1:
     resolution: {integrity: sha512-aIL5Fx7mawVa300al2BnEE4iNvo1qETxLrPI/o05L7z6go7fCw1J6EQmbK4FmJ2AS7kgVF/KEZWufBfdClMcPg==}
     engines: {node: '>= 0.6'}
+
+  ethernet-ip@2.0.0:
+    resolution: {integrity: sha512-jGxbu8ifv2qgPzaNKbyFmLaOaefrsg3aVsBWEj3BTWyGSfaVRx/MnkNJuiR/+41GzWgt/LZpYnFGJnAnjO7DCA==}
+    engines: {node: '>=18.0.0'}
 
   event-target-shim@5.0.1:
     resolution: {integrity: sha512-i/2XbnSz/uxRCU6+NdVJgKWDTM427+MqYbkQzD321DuCQJUqOuJKIA0IM2+W2xtYHdKOmZ4dR6fExsd4SXL+WQ==}
@@ -11200,6 +11207,8 @@ snapshots:
   esutils@2.0.3: {}
 
   etag@1.8.1: {}
+
+  ethernet-ip@2.0.0: {}
 
   event-target-shim@5.0.1: {}
 

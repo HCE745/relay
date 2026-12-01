@@ -1,8 +1,28 @@
 # Relay Development Backlog
 
-_Last updated: 2026-11-30_
+_Last updated: 2026-12-01_
 
 This document is the single source of outstanding development work. It is updated after each deployment and must not be used to initiate development without explicit authorization.
+
+---
+
+## Deployed: Allen-Bradley Integration v1.1.1 (744994a, 2026-12-01)
+
+**Industrial Gateway — EtherNet/IP + Local HMI**
+- EtherNet/IP CIP connector for ControlLogix/CompactLogix/Micro800 (`ethernet-ip` v2.0.0, MIT)
+- Local HMI web interface at `GET /hmi`: one-touch category buttons, suggestions tab
+- Per-IP rate limiting, duplicate prevention, configurable IP allowlist (`hmi.allowedNetworks`)
+- PCCC protocol (SLC 500, MicroLogix 1000, PLC-5) documented as unsupported limitation
+- Notification dispatch fixed: `/api/ext/v1/report` now calls `autoRouteIssue` + `dispatchNotificationRules` + push notifications after issue creation
+
+**HMI Integration Templates**
+- 5 Allen-Bradley packages: FT View ME (.xfd/.gob/.L5X), FT View SE (.xml), PV800/CCW (.xfd), PV5000/View Designer (.vpd), FT Optix (C# NetLogic)
+- All labeled "SOURCE FILE — Not runtime-tested on physical hardware"
+- ZIP packages in `packages/edge-gateway/dist/` with SHA256 checksums in PACKAGE_REGISTRY
+
+**Infrastructure**
+- No migration; gateway + download center changes only
+- Supabase Storage upload: run `scripts/setup-integration-storage.sh` with `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` to publish packages; credentials are in Vercel production env
 
 ---
 
@@ -120,3 +140,6 @@ Cron routes use `CRON_SECRET` bearer token auth. If `CRON_SECRET` is unset in pr
 
 **TD4 — `Attachment.assignmentId` back-reference**
 Migration 0079 adds `assignmentId` to `Attachment` but the existing attachment upload flow does not set it. File attachments added from the assignment detail view will not be linked until the upload endpoint is updated to accept and store `assignmentId`.
+
+**TD5 — Integration package storage upload**
+Run `scripts/setup-integration-storage.sh` once with Supabase credentials to upload the 6 built ZIP packages to the `integration-packages` Storage bucket. Until then, the Download Center returns 404 for all AB packages and the edge-gateway v1.1.0 package. Credentials are stored as `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the Vercel production project.

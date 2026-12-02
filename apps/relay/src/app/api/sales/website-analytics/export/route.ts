@@ -47,9 +47,10 @@ export async function GET(req: NextRequest) {
 
   // Source filter
   const sourceStr = view === "app" ? "app" : view === "all" ? null : "marketing_site"
-  const srcFrag   = sourceStr ? Prisma.sql`AND "source" = ${sourceStr}` : Prisma.empty
-  const sinceFrag = since ? Prisma.sql`AND "createdAt" >= ${since}` : Prisma.empty
-  const untilFrag = until ? Prisma.sql`AND "createdAt" < ${until}` : Prisma.empty
+  // Leading space prevents "$1AND" syntax error when fragments are concatenated
+  const srcFrag   = sourceStr ? Prisma.sql` AND "source" = ${sourceStr}` : Prisma.empty
+  const sinceFrag = since ? Prisma.sql` AND "createdAt" >= ${since}` : Prisma.empty
+  const untilFrag = until ? Prisma.sql` AND "createdAt" < ${until}` : Prisma.empty
 
   const dateLabel = since ? since.toISOString().slice(0, 10) : "all"
   const stamp     = new Date().toISOString().slice(0, 10)

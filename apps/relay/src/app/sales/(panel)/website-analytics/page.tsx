@@ -184,16 +184,16 @@ export default async function WebsiteAnalyticsPage({
   const FILTER = { ...BASE, ...dateW }
   const prevFilter = prevFrom ? { ...BASE, createdAt: { gte: prevFrom, ...(prevUntil ? { lt: prevUntil } : {}) } } : null
 
-  // Prisma.sql fragments
-  const srcFrag       = sourceStr ? Prisma.sql`AND "source" = ${sourceStr}` : Prisma.empty
-  const sinceFrag     = since  ? Prisma.sql`AND "createdAt" >= ${since}`  : Prisma.empty
-  const untilFrag     = until  ? Prisma.sql`AND "createdAt" < ${until}`   : Prisma.empty
-  const prevSinceFrag = prevFrom   ? Prisma.sql`AND "createdAt" >= ${prevFrom}`   : Prisma.empty
-  const prevUntilFrag = prevUntil  ? Prisma.sql`AND "createdAt" < ${prevUntil}`   : Prisma.empty
+  // Prisma.sql fragments — leading space ensures " AND" after a parameter, preventing "$1AND" syntax errors
+  const srcFrag       = sourceStr ? Prisma.sql` AND "source" = ${sourceStr}` : Prisma.empty
+  const sinceFrag     = since  ? Prisma.sql` AND "createdAt" >= ${since}`  : Prisma.empty
+  const untilFrag     = until  ? Prisma.sql` AND "createdAt" < ${until}`   : Prisma.empty
+  const prevSinceFrag = prevFrom   ? Prisma.sql` AND "createdAt" >= ${prevFrom}`   : Prisma.empty
+  const prevUntilFrag = prevUntil  ? Prisma.sql` AND "createdAt" < ${prevUntil}`   : Prisma.empty
 
   // Page search fragment
   const psearchFrag = psearch
-    ? Prisma.sql`AND "page" ILIKE ${"%" + psearch + "%"}`
+    ? Prisma.sql` AND "page" ILIKE ${"%" + psearch + "%"}`
     : Prisma.empty
 
   const offset        = (vpage - 1) * VISITOR_PAGE_SIZE

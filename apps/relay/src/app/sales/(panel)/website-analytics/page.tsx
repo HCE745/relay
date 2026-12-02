@@ -191,6 +191,11 @@ export default async function WebsiteAnalyticsPage({
   const prevSinceFrag = prevFrom   ? Prisma.sql` AND "createdAt" >= ${prevFrom}`   : Prisma.empty
   const prevUntilFrag = prevUntil  ? Prisma.sql` AND "createdAt" < ${prevUntil}`   : Prisma.empty
 
+  // Table-aliased fragments for the orgRows query (JOINs Prospect which also has "source" and "createdAt")
+  const vSrcFrag   = sourceStr ? Prisma.sql` AND v."source" = ${sourceStr}` : Prisma.empty
+  const vSinceFrag = since     ? Prisma.sql` AND v."createdAt" >= ${since}` : Prisma.empty
+  const vUntilFrag = until     ? Prisma.sql` AND v."createdAt" < ${until}`  : Prisma.empty
+
   // Page search fragment
   const psearchFrag = psearch
     ? Prisma.sql` AND "page" ILIKE ${"%" + psearch + "%"}`
@@ -223,7 +228,6 @@ export default async function WebsiteAnalyticsPage({
     totalVisitorCount,  visitorTableRows,
     registrations,      prevRegistrations,
     bookDemoViews,      prevBookDemoViews,
-    orgRows,
   ] = await Promise.all([
 
     prisma.websiteVisit.count({ where: FILTER }),
@@ -466,39 +470,52 @@ export default async function WebsiteAnalyticsPage({
     prisma.websiteVisit.count({ where: { ...FILTER, page: "/book-demo" } }),
     prevFilter ? prisma.websiteVisit.count({ where: { ...prevFilter, page: "/book-demo" } }) : Promise.resolve(0),
 
-    // Identified organizations (corporate network only)
-    prisma.$queryRaw<Array<{
-      ipOrg: string; orgConfidence: string; networkType: string;
-      visits: bigint; visitors: bigint; last_seen: Date; demo_views: bigint;
-      ip_prefix: string | null; match_prospect_id: string | null;
-      match_status: string | null; prospect_name: string | null;
-    }>>`
-      SELECT
-        v."ipOrg",
-        v."orgConfidence",
-        v."networkType",
-        COUNT(*)::bigint AS visits,
-        COUNT(DISTINCT v."visitorId")::bigint AS visitors,
-        MAX(v."createdAt") AS last_seen,
-        SUM(CASE WHEN v."isDemoPage" THEN 1 ELSE 0 END)::bigint AS demo_views,
-        MAX(v."ipPrefix") AS ip_prefix,
-        c."matchedProspectId" AS match_prospect_id,
-        c."matchStatus" AS match_status,
-        p."companyName" AS prospect_name
-      FROM "WebsiteVisit" v
-      LEFT JOIN "IpEnrichmentCache" c ON c."ipPrefix" = v."ipPrefix"
-      LEFT JOIN "Prospect" p ON p."id" = c."matchedProspectId"
-      WHERE v."isInternal" = false AND v."isBot" = false
-        AND v."ipOrg" IS NOT NULL
-        AND v."networkType" IN ('corporate', 'unknown')
-        AND v."orgConfidence" IN ('high', 'medium', 'low')
-        ${srcFrag} ${sinceFrag} ${untilFrag}
-      GROUP BY v."ipOrg", v."orgConfidence", v."networkType",
-               c."matchedProspectId", c."matchStatus", p."companyName"
-      ORDER BY visits DESC
-      LIMIT 30
-    `,
   ])
+
+  // Identified organizations — isolated so a failure doesn't crash the dashboard.
+  // Uses v.-prefixed fragments to avoid ambiguity with Prospect."source" and Prospect."createdAt".
+  const orgRows = await (async () => {
+    try {
+      return await prisma.$queryRaw<Array<{
+        ipOrg: string; orgConfidence: string; networkType: string;
+        visits: bigint; visitors: bigint; last_seen: Date; demo_views: bigint;
+        ip_prefix: string | null; match_prospect_id: string | null;
+        match_status: string | null; prospect_name: string | null;
+      }>>`
+        SELECT
+          v."ipOrg",
+          v."orgConfidence",
+          v."networkType",
+          COUNT(*)::bigint AS visits,
+          COUNT(DISTINCT v."visitorId")::bigint AS visitors,
+          MAX(v."createdAt") AS last_seen,
+          SUM(CASE WHEN v."isDemoPage" THEN 1 ELSE 0 END)::bigint AS demo_views,
+          MAX(v."ipPrefix") AS ip_prefix,
+          c."matchedProspectId" AS match_prospect_id,
+          c."matchStatus" AS match_status,
+          p."companyName" AS prospect_name
+        FROM "WebsiteVisit" v
+        LEFT JOIN "IpEnrichmentCache" c ON c."ipPrefix" = v."ipPrefix"
+        LEFT JOIN "Prospect" p ON p."id" = c."matchedProspectId"
+        WHERE v."isInternal" = false AND v."isBot" = false
+          AND v."ipOrg" IS NOT NULL
+          AND v."networkType" IN ('corporate', 'unknown')
+          AND v."orgConfidence" IN ('high', 'medium', 'low')
+          ${vSrcFrag}${vSinceFrag}${vUntilFrag}
+        GROUP BY v."ipOrg", v."orgConfidence", v."networkType",
+                 c."matchedProspectId", c."matchStatus", p."companyName"
+        ORDER BY visits DESC
+        LIMIT 30
+      `
+    } catch {
+      return [] as Array<{
+        ipOrg: string; orgConfidence: string; networkType: string;
+        visits: bigint; visitors: bigint; last_seen: Date; demo_views: bigint;
+        ip_prefix: string | null; match_prospect_id: string | null;
+        match_status: string | null; prospect_name: string | null;
+      }>
+    }
+  })()
 
   // Cleanup stats for managers/admins
   const cleanupStats = salesSession.isManager

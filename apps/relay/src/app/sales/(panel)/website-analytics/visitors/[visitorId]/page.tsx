@@ -5,8 +5,9 @@ import { redirect } from "next/navigation"
 import Link from "next/link"
 import {
   ArrowLeft, Globe, Monitor, Smartphone, Tablet, Clock, MapPin,
-  Link2, Target, Calendar, Activity, ChevronRight, TrendingUp,
+  Link2, Target, Calendar, Activity, ChevronRight, TrendingUp, Shield,
 } from "lucide-react"
+import { OrgMatchPanel } from "./org-match-panel"
 
 export const dynamic = "force-dynamic"
 
@@ -42,6 +43,8 @@ export default async function VisitorDetailPage({
         utmMedium: true, utmCampaign: true, trackingToken: true,
         isDemoPage: true, isEntry: true, isInternal: true, isBot: true,
         source: true, hostname: true, createdAt: true,
+        lat: true, lon: true, postalCode: true,
+        ipOrg: true, networkType: true, orgConfidence: true, ipPrefix: true,
       },
     }),
 
@@ -61,6 +64,23 @@ export default async function VisitorDetailPage({
     `,
 
   ])
+
+  // Look up enrichment cache for this visitor's most recent IP prefix
+  const latestPrefix = visits.findLast(v => v.ipPrefix)?.ipPrefix ?? null
+  const enrichmentCache = latestPrefix
+    ? await prisma.ipEnrichmentCache.findUnique({
+        where: { ipPrefix: latestPrefix },
+        include: { matchedProspect: { select: { id: true, companyName: true, currentCrmStatus: true } } },
+      })
+    : null
+
+  // Most recent org info (use latest non-null value)
+  const visitorIpOrg       = visits.findLast(v => v.ipOrg)?.ipOrg ?? null
+  const visitorNetworkType = visits.findLast(v => v.networkType)?.networkType ?? null
+  const visitorOrgConf     = visits.findLast(v => v.orgConfidence)?.orgConfidence ?? null
+  const visitorLat         = visits.findLast(v => v.lat != null)?.lat ?? null
+  const visitorLon         = visits.findLast(v => v.lon != null)?.lon ?? null
+  const visitorPostal      = visits.findLast(v => v.postalCode)?.postalCode ?? null
 
   // Find attributed clicks by trackingToken from visits (the correct join)
   const tokens = [...new Set(visits.map(v => v.trackingToken).filter(Boolean))] as string[]
@@ -204,19 +224,65 @@ export default async function VisitorDetailPage({
             <MapPin className="w-4 h-4 text-gray-500" /> Location
           </h2>
           <dl className="space-y-2 text-sm">
-            {[
-              ["Country",  first.country ?? "—"],
-              ["Region",   first.region ?? "—"],
-              ["City",     first.city ?? "—"],
-            ].map(([k, v]) => (
+            {([
+              ["Country",     first.country  ?? "—"],
+              ["Region",      first.region   ?? "—"],
+              ["City",        first.city     ?? "—"],
+              ["Postal code", visitorPostal  ?? "—"],
+              ["Coordinates", (visitorLat != null && visitorLon != null)
+                ? `${visitorLat.toFixed(4)}, ${visitorLon.toFixed(4)}`
+                : "—"],
+            ] as [string, string][]).map(([k, v]) => (
               <div key={k} className="flex items-center justify-between gap-4">
                 <dt className="text-gray-500 shrink-0">{k}</dt>
-                <dd className="text-gray-300 text-right">{v}</dd>
+                <dd className="text-gray-300 text-right font-mono text-xs">{v}</dd>
               </div>
             ))}
           </dl>
         </div>
       </div>
+
+      {/* Organization Intelligence */}
+      {(visitorIpOrg || enrichmentCache) && (
+        <section className="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <h2 className="text-sm font-semibold text-gray-300 mb-4 flex items-center gap-2">
+            <Shield className="w-4 h-4 text-indigo-400" /> Network & Organization
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <dl className="space-y-2 text-sm">
+              {([
+                ["Inferred organization", visitorIpOrg       ?? "—"],
+                ["Network type",          visitorNetworkType ?? "—"],
+                ["Confidence",            visitorOrgConf     ?? "—"],
+                ["ASN",                   enrichmentCache?.asn    ?? "—"],
+                ["ASN organization",      enrichmentCache?.asnOrg ?? "—"],
+              ] as [string, string][]).map(([k, v]) => (
+                <div key={k} className="flex items-start justify-between gap-4">
+                  <dt className="text-gray-500 shrink-0 mt-0.5">{k}</dt>
+                  <dd className="text-gray-300 text-right capitalize">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <div>
+              <p className="text-xs text-gray-500 mb-3">CRM match</p>
+              {latestPrefix && (
+                <OrgMatchPanel
+                  ipPrefix={latestPrefix}
+                  ipOrg={visitorIpOrg}
+                  currentMatchStatus={enrichmentCache?.matchStatus ?? null}
+                  currentProspectId={enrichmentCache?.matchedProspectId ?? null}
+                  currentProspectName={enrichmentCache?.matchedProspect?.companyName ?? null}
+                />
+              )}
+            </div>
+          </div>
+          <p className="text-[10px] text-gray-700 mt-4">
+            Network identification is IP-based and inferred from ASN registration data.
+            Identification applies to the /24 network block, not the individual device.
+            Residential ISPs, mobile carriers, cloud providers and VPNs are classified as unidentified.
+          </p>
+        </section>
+      )}
 
       {/* Sales Attribution */}
       {allClicks.length > 0 && (

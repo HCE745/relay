@@ -169,6 +169,10 @@ export async function POST(req: NextRequest) {
     const region  = req.headers.get("x-vercel-ip-country-region") ?? null
     const rawCity = req.headers.get("x-vercel-ip-city")
     const city    = rawCity ? decodeURIComponent(rawCity) : null
+    const latRaw  = req.headers.get("x-vercel-ip-latitude")
+    const lonRaw  = req.headers.get("x-vercel-ip-longitude")
+    const lat     = latRaw  ? parseFloat(latRaw)  : null
+    const lon     = lonRaw  ? parseFloat(lonRaw)  : null
 
     const today     = new Date().toISOString().slice(0, 10)
     const hour      = new Date().toISOString().slice(0, 13)
@@ -209,6 +213,8 @@ export async function POST(req: NextRequest) {
         utmContent:      body.utmContent  ?? null,
         utmTerm:         body.utmTerm     ?? null,
         country, region, city,
+        lat:             (lat != null && !isNaN(lat)) ? lat : null,
+        lon:             (lon != null && !isNaN(lon)) ? lon : null,
         deviceType:      parseDevice(ua),
         browser:         parseBrowser(ua),
         os:              parseOs(ua),
@@ -220,6 +226,16 @@ export async function POST(req: NextRequest) {
       },
       select: { id: true },
     })
+
+    // Fire async org/ASN enrichment — do not await (keeps response fast)
+    if (!isInternal && ip !== "unknown") {
+      const enrichUrl = new URL("/api/track/enrich", req.url)
+      fetch(enrichUrl.toString(), {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visitId: visit.id, ip, lat, lon, country, region, city }),
+      }).catch(() => {})
+    }
 
     return NextResponse.json({ ok: true, visitId: visit.id }, { headers: cors })
   } catch (err) {

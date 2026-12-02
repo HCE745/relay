@@ -2883,6 +2883,7 @@ model Prospect {
   goals           SalesGoal[]         @relation("ProspectGoals")
   researchResults ProspectResearchResult[] @relation("ResearchResultProspect")
   onboardingHandoffs OnboardingHandoff[] @relation("HandoffProspect")
+  ipEnrichmentMatches IpEnrichmentCache[] @relation("IpEnrichmentProspectMatches")
 
   @@index([aiFitScore])
   @@index([currentCrmStatus])
@@ -4407,10 +4408,17 @@ model WebsiteVisit {
   country        String?  // 2-letter ISO from Vercel geo header
   region         String?  // region code
   city           String?
+  lat            Float?   // latitude from x-vercel-ip-latitude
+  lon            Float?   // longitude from x-vercel-ip-longitude
+  postalCode     String?  // from IP enrichment service
   deviceType     String?  // "mobile" | "tablet" | "desktop"
   browser        String?  // "Chrome" | "Firefox" | "Safari" | "Edge" | "Other"
   trackingToken  String?  // relay_track cookie value → links to LinkClick if set
-  orgHint        String?  // ISP/ASN org name (may be carrier, not company)
+  orgHint        String?  // raw ASN+org string from enrichment e.g. "AS15169 Google LLC"
+  ipOrg          String?  // processed display org name e.g. "Google LLC"
+  networkType    String?  // "corporate" | "residential" | "mobile" | "hosting" | "vpn" | "unknown"
+  orgConfidence  String?  // "high" | "medium" | "low" | "unidentified"
+  ipPrefix       String?  // /24 prefix for IpEnrichmentCache FK
   hostname       String?  // origin hostname from tracker
   os             String?  // "Windows" | "macOS" | "iOS" | "Android" | "Linux" | "Chrome OS" | "Other"
   engagementMs   Int      @default(0)   // visibility-aware active time in ms
@@ -4433,6 +4441,48 @@ model WebsiteVisit {
   @@index([sessionId, createdAt])
   @@index([source, createdAt])
   @@index([source, isInternal])
+  @@index([ipOrg])
+  @@index([networkType, createdAt])
+  @@index([ipPrefix])
+}
+
+// ── IP Enrichment Cache (Migration 0083) ──────────────────────────────────────
+// Server-side enrichment results keyed by /24 prefix (first 3 IP octets).
+// No raw IPs stored. 7-day TTL via expiresAt.
+model IpEnrichmentCache {
+  id           String   @id @default(cuid())
+  ipPrefix     String   @unique // first 3 octets e.g. "203.0.113"
+
+  // Geography (from Vercel headers + ipinfo.io)
+  country      String?
+  region       String?
+  city         String?
+  postalCode   String?
+  lat          Float?
+  lon          Float?
+
+  // Network / org intelligence (from ipinfo.io)
+  rawOrg       String?  // raw string e.g. "AS15169 Google LLC"
+  asn          String?  // "AS15169"
+  asnOrg       String?  // "Google LLC"
+  ipOrg        String?  // processed display name
+  networkType  String?  // "corporate" | "residential" | "mobile" | "hosting" | "vpn" | "unknown"
+  orgConfidence String? // "high" | "medium" | "low" | "unidentified"
+
+  // CRM matching (set by sales users)
+  matchedProspectId String?
+  matchStatus      String?   // "suggested" | "confirmed" | "rejected"
+  matchedBy        String?   // salesUserId
+  matchedAt        DateTime?
+  matchedProspect  Prospect? @relation("IpEnrichmentProspectMatches", fields: [matchedProspectId], references: [id], onDelete: SetNull)
+
+  enrichedAt   DateTime @default(now())
+  expiresAt    DateTime // enrichedAt + 7 days
+
+  @@index([ipOrg])
+  @@index([networkType])
+  @@index([matchedProspectId])
+  @@index([expiresAt])
 }
 
 // ── Industrial / External Device Models (Migration 0077) ──────────────────────

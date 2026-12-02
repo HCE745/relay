@@ -155,7 +155,7 @@ export default async function WebsiteAnalyticsPage({
   searchParams: Promise<{
     range?: string; view?: string; vpage?: string;
     vsort?: string; vdir?: string; psort?: string; pdir?: string; psearch?: string;
-    from?: string; to?: string;
+    from?: string; to?: string; org?: string;
   }>
 }) {
   const salesSession = await getSalesSession()
@@ -201,6 +201,12 @@ export default async function WebsiteAnalyticsPage({
   const pageOrd       = pageOrderBy(psort, pdir)
 
   // ── All queries in parallel ──────────────────────────────────────────────────
+  // ?org filter for the visitor table
+  const orgFilter = params.org?.trim() ?? ""
+  const orgFrag   = orgFilter
+    ? Prisma.sql` AND "ipOrg" ILIKE ${"%" + orgFilter + "%"}`
+    : Prisma.empty
+
   const [
     pageviews,          prevPageviews,
     visitorRows,        prevVisitorRows,
@@ -217,6 +223,7 @@ export default async function WebsiteAnalyticsPage({
     totalVisitorCount,  visitorTableRows,
     registrations,      prevRegistrations,
     bookDemoViews,      prevBookDemoViews,
+    orgRows,
   ] = await Promise.all([
 
     prisma.websiteVisit.count({ where: FILTER }),
@@ -425,6 +432,7 @@ export default async function WebsiteAnalyticsPage({
       browser: string | null; visited_demo: boolean;
       utm_source: string | null; referrer: string | null;
       has_token: bigint;
+      ip_org: string | null; org_confidence: string | null; network_type: string | null;
     }>>`
       SELECT
         "visitorId",
@@ -440,10 +448,13 @@ export default async function WebsiteAnalyticsPage({
         BOOL_OR("isDemoPage") AS visited_demo,
         MAX("utmSource") AS utm_source,
         MAX("referrer") AS referrer,
-        COUNT("trackingToken")::bigint AS has_token
+        COUNT("trackingToken")::bigint AS has_token,
+        MAX("ipOrg") AS ip_org,
+        MAX("orgConfidence") AS org_confidence,
+        MAX("networkType") AS network_type
       FROM "WebsiteVisit"
       WHERE "isInternal" = false AND "isBot" = false
-        ${srcFrag}${sinceFrag}${untilFrag}
+        ${srcFrag}${sinceFrag}${untilFrag}${orgFrag}
       GROUP BY "visitorId"
       ${visitorOrder}
       LIMIT ${VISITOR_PAGE_SIZE} OFFSET ${offset}
@@ -454,6 +465,39 @@ export default async function WebsiteAnalyticsPage({
 
     prisma.websiteVisit.count({ where: { ...FILTER, page: "/book-demo" } }),
     prevFilter ? prisma.websiteVisit.count({ where: { ...prevFilter, page: "/book-demo" } }) : Promise.resolve(0),
+
+    // Identified organizations (corporate network only)
+    prisma.$queryRaw<Array<{
+      ipOrg: string; orgConfidence: string; networkType: string;
+      visits: bigint; visitors: bigint; last_seen: Date; demo_views: bigint;
+      ip_prefix: string | null; match_prospect_id: string | null;
+      match_status: string | null; prospect_name: string | null;
+    }>>`
+      SELECT
+        v."ipOrg",
+        v."orgConfidence",
+        v."networkType",
+        COUNT(*)::bigint AS visits,
+        COUNT(DISTINCT v."visitorId")::bigint AS visitors,
+        MAX(v."createdAt") AS last_seen,
+        SUM(CASE WHEN v."isDemoPage" THEN 1 ELSE 0 END)::bigint AS demo_views,
+        MAX(v."ipPrefix") AS ip_prefix,
+        c."matchedProspectId" AS match_prospect_id,
+        c."matchStatus" AS match_status,
+        p."companyName" AS prospect_name
+      FROM "WebsiteVisit" v
+      LEFT JOIN "IpEnrichmentCache" c ON c."ipPrefix" = v."ipPrefix"
+      LEFT JOIN "Prospect" p ON p."id" = c."matchedProspectId"
+      WHERE v."isInternal" = false AND v."isBot" = false
+        AND v."ipOrg" IS NOT NULL
+        AND v."networkType" IN ('corporate', 'unknown')
+        AND v."orgConfidence" IN ('high', 'medium', 'low')
+        ${srcFrag} ${sinceFrag} ${untilFrag}
+      GROUP BY v."ipOrg", v."orgConfidence", v."networkType",
+               c."matchedProspectId", c."matchStatus", p."companyName"
+      ORDER BY visits DESC
+      LIMIT 30
+    `,
   ])
 
   // Cleanup stats for managers/admins
@@ -973,12 +1017,93 @@ export default async function WebsiteAnalyticsPage({
         ))}
       </div>
 
+      {/* ── Identified Organizations ── */}
+      {orgRows.length > 0 && (
+        <section className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-gray-800 flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Shield className="w-4 h-4 text-indigo-400" />
+              <h2 className="text-sm font-semibold text-gray-300">Identified Organizations</h2>
+              <span className="text-[10px] text-gray-600 bg-gray-800 px-1.5 py-0.5 rounded">IP-derived · confidence varies</span>
+            </div>
+            <p className="text-xs text-gray-600">Company inferred from network registration. May not reflect the actual visitor&apos;s employer.</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm min-w-[700px]">
+              <thead>
+                <tr className="border-b border-gray-800">
+                  {["Organization","Confidence","Visits","Visitors","Last Seen","Demo","CRM"].map(h => (
+                    <th key={h} className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-800/60">
+                {orgRows.map((org, i) => {
+                  const confColor = org.orgConfidence === "high" ? "text-emerald-400 bg-emerald-900/30"
+                    : org.orgConfidence === "medium" ? "text-indigo-400 bg-indigo-900/30"
+                    : "text-gray-500 bg-gray-800"
+                  const orgFilterLink = `?${new URLSearchParams({ ...Object.fromEntries(Object.entries({ range, view, vsort, vdir, psort, pdir }).filter(([,v]) => v)), org: org.ipOrg }).toString()}`
+                  return (
+                    <tr key={i} className="hover:bg-gray-800/30">
+                      <td className="px-3 py-2.5">
+                        <Link href={orgFilterLink} className="text-sm text-gray-200 hover:text-white font-medium">
+                          {org.ipOrg}
+                        </Link>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded ${confColor}`}>
+                          {org.orgConfidence}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-xs text-gray-400 tabular-nums">{Number(org.visits).toLocaleString()}</td>
+                      <td className="px-3 py-2.5 text-xs text-gray-400 tabular-nums">{Number(org.visitors).toLocaleString()}</td>
+                      <td className="px-3 py-2.5 text-xs text-gray-500 whitespace-nowrap">
+                        {new Date(org.last_seen).toLocaleDateString([], { month: "short", day: "numeric" })}
+                      </td>
+                      <td className="px-3 py-2.5 text-xs">
+                        {Number(org.demo_views) > 0
+                          ? <span className="text-violet-400">{Number(org.demo_views)}</span>
+                          : <span className="text-gray-700">—</span>
+                        }
+                      </td>
+                      <td className="px-3 py-2.5 text-xs">
+                        {org.match_status === "confirmed" && org.match_prospect_id
+                          ? <Link href={`/sales/prospects/${org.match_prospect_id}`} className="text-emerald-400 hover:text-emerald-300">
+                              {org.prospect_name ?? "Linked"}
+                            </Link>
+                          : org.match_status === "rejected"
+                          ? <span className="text-gray-600">Rejected</span>
+                          : <span className="text-gray-600">—</span>
+                        }
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="px-4 py-2.5 border-t border-gray-800 bg-gray-900/50">
+            <p className="text-[10px] text-gray-600">
+              IP-based organization identification uses network registration data (ASN/RDAP). Corporate identification requires the visitor to be on a registered corporate network.
+              Residential ISPs, mobile carriers, cloud providers, and VPNs are excluded. Confirm matches and create CRM prospects from the visitor detail page.
+            </p>
+          </div>
+        </section>
+      )}
+
       {/* ── Visitor Intelligence Table ── */}
       <section>
         <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <Search className="w-5 h-5 text-indigo-400" />
             <h2 className="text-lg font-semibold text-white">Visitor Intelligence</h2>
+            {orgFilter && (
+              <span className="text-xs bg-indigo-900/40 text-indigo-300 border border-indigo-800/40 px-2 py-0.5 rounded-full flex items-center gap-1">
+                Org: {orgFilter}
+                <Link href={`?${new URLSearchParams(Object.fromEntries(Object.entries({ range, view, vsort, vdir, psort, pdir }).filter(([,v]) => v))).toString()}`}
+                  className="ml-1 text-indigo-500 hover:text-indigo-300">×</Link>
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs text-gray-500">
@@ -991,7 +1116,7 @@ export default async function WebsiteAnalyticsPage({
         </div>
         <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[900px]">
+            <table className="w-full text-sm min-w-[1000px]">
               <thead>
                 <tr className="border-b border-gray-800">
                   <th className="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Visitor</th>
@@ -1007,14 +1132,14 @@ export default async function WebsiteAnalyticsPage({
                       </th>
                     )
                   })}
-                  {["Location","Device","Source","Demo"].map(h => (
+                  {["Location","Organization","Device","Source","Demo"].map(h => (
                     <th key={h} className="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-800/60">
                 {visitorTableRows.length === 0 ? (
-                  <tr><td colSpan={11} className="px-4 py-10 text-center text-gray-500 text-sm">No visitor data for this period.</td></tr>
+                  <tr><td colSpan={12} className="px-4 py-10 text-center text-gray-500 text-sm">No visitor data for this period.</td></tr>
                 ) : visitorTableRows.map(v => {
                   const isReturning = returningIds.has(v.visitorId) || (range !== "all" && returningIds.has(v.visitorId))
                   return (
@@ -1040,6 +1165,17 @@ export default async function WebsiteAnalyticsPage({
                       <td className="px-3 py-2.5 text-xs text-gray-400 tabular-nums">{bn(v.pageviews)}</td>
                       <td className="px-3 py-2.5 text-xs text-gray-500 tabular-nums">{fmtMs(bn(v.total_eng))}</td>
                       <td className="px-3 py-2.5 text-xs text-gray-400">{[v.city, v.country].filter(Boolean).join(", ") || "—"}</td>
+                      <td className="px-3 py-2.5 text-xs text-gray-400 max-w-[160px]">
+                        {v.ip_org
+                          ? <>
+                              <span className="truncate block">{v.ip_org}</span>
+                              {v.org_confidence && v.org_confidence !== "unidentified" && (
+                                <span className="text-[9px] text-gray-600">{v.org_confidence}</span>
+                              )}
+                            </>
+                          : <span className="text-gray-700">—</span>
+                        }
+                      </td>
                       <td className="px-3 py-2.5 text-xs text-gray-400 capitalize">{v.device ?? "—"}</td>
                       <td className="px-3 py-2.5 text-xs">
                         {bn(v.has_token) > 0

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getSession } from "@/lib/session"
 import { prisma } from "@/lib/prisma"
 import { sendPushNotification } from "@/lib/push-notifications"
+import { writeAuditEvent } from "@/lib/issue-audit"
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession()
@@ -63,6 +64,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       { url: `/issues/${id}`, issueId: id },
     )
   }
+
+  writeAuditEvent({
+    issueId:        id,
+    organizationId: session.organizationId,
+    eventType:      isInternal ? "INTERNAL_NOTE_ADDED" : "COMMENT_ADDED",
+    actorId:        session.userId,
+    actorName:      session.name ?? session.userId,
+    description:    isInternal
+      ? `Internal note added by ${session.name ?? session.userId}`
+      : `Comment added by ${session.name ?? session.userId}`,
+    metadata:       { commentId: comment.id },
+  }).catch(() => {/* non-critical */})
 
   return NextResponse.json(comment, { status: 201 })
 }

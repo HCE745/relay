@@ -57,6 +57,7 @@ export async function deleteOrganization(orgId: string): Promise<void> {
     prisma.issueComment.deleteMany({ where: { issue: { organizationId: orgId } } }),
     prisma.issueHistory.deleteMany({ where: { issue: { organizationId: orgId } } }),
     prisma.issueEscalation.deleteMany({ where: { issue: { organizationId: orgId } } }),
+    prisma.issueAuditEvent.deleteMany({ where: { organizationId: orgId } }),
     prisma.attachment.deleteMany({ where: { issue: { organizationId: orgId } } }),
     prisma.notification.deleteMany({ where: { organizationId: orgId } }),
   ])
@@ -716,6 +717,7 @@ export async function resetDemoOrg(orgId: string, adminUserId: string, industry?
     prisma.issueComment.deleteMany({ where: { issue: { organizationId: orgId } } }),
     prisma.issueHistory.deleteMany({ where: { issue: { organizationId: orgId } } }),
     prisma.issueEscalation.deleteMany({ where: { issue: { organizationId: orgId } } }),
+    prisma.issueAuditEvent.deleteMany({ where: { organizationId: orgId } }),
     prisma.notification.deleteMany({ where: { organizationId: orgId } }),
     prisma.suggestion.deleteMany({ where: { organizationId: orgId } }),
     prisma.attachment.deleteMany({ where: { issue: { organizationId: orgId } } }),
@@ -1062,12 +1064,78 @@ async function seedDemoContent(orgId: string, adminUserId: string, industryLabel
     },
   })
 
+  // ── Synthetic audit events for demo realism ─────────────────────────────
+  // Find issues to annotate: escalated + a resolved one + a recent open one
+  const [escalatedIssueRecord, resolvedIssueRecord, recentIssueRecord] = await Promise.all([
+    prisma.issue.findFirst({ where: { organizationId: orgId, isEscalated: true }, select: { id: true, createdAt: true } }),
+    prisma.issue.findFirst({ where: { organizationId: orgId, status: "RESOLVED", resolvedAt: { not: null } }, select: { id: true, createdAt: true, resolvedAt: true }, orderBy: { createdAt: "desc" } }),
+    prisma.issue.findFirst({ where: { organizationId: orgId, status: "OPEN" }, select: { id: true, createdAt: true }, orderBy: { createdAt: "desc" } }),
+  ])
+
+  const managerName = "Demo Manager"
+  const techName    = "Demo Technician"
+
+  if (escalatedIssueRecord) {
+    const base = escalatedIssueRecord.createdAt
+    const id   = escalatedIssueRecord.id
+    await prisma.issueAuditEvent.createMany({
+      data: [
+        { id: `iae_demo_esc_1`, issueId: id, organizationId: orgId, eventType: "CREATED",         actorName: techName,    actorType: "HUMAN",  description: `Incident submitted by ${techName}`,                   newValue: "Critical equipment failure", createdAt: base },
+        { id: `iae_demo_esc_2`, issueId: id, organizationId: orgId, eventType: "ROUTED",          actorName: "System",    actorType: "SYSTEM", description: "Auto-routed via rule \"Critical Equipment\"",           newValue: managerIds[0], createdAt: new Date(base.getTime() + 30_000) },
+        { id: `iae_demo_esc_3`, issueId: id, organizationId: orgId, eventType: "ACKNOWLEDGED",    actorName: managerName, actorType: "HUMAN",  description: `Incident acknowledged by ${managerName}`,              createdAt: new Date(base.getTime() + 8 * 60_000) },
+        { id: `iae_demo_esc_4`, issueId: id, organizationId: orgId, eventType: "PRIORITY_CHANGED",actorName: managerName, actorType: "HUMAN",  description: `Priority changed from High to Critical by ${managerName}`, previousValue: "High", newValue: "Critical", createdAt: new Date(base.getTime() + 15 * 60_000) },
+        { id: `iae_demo_esc_5`, issueId: id, organizationId: orgId, eventType: "ESCALATED",       actorName: managerName, actorType: "HUMAN",  description: `Escalated to level 1 by ${managerName}: Initial escalation — equipment failure impacting production.`, previousValue: "0", newValue: "1", createdAt: new Date(base.getTime() + 12 * 3600_000) },
+        { id: `iae_demo_esc_6`, issueId: id, organizationId: orgId, eventType: "ESCALATED",       actorName: managerName, actorType: "HUMAN",  description: `Escalated to level 2 by ${managerName}: Unresolved after 24 hours. Plant Manager notified.`, previousValue: "1", newValue: "2", createdAt: new Date(base.getTime() + 24 * 3600_000) },
+        { id: `iae_demo_esc_7`, issueId: id, organizationId: orgId, eventType: "INTERNAL_NOTE_ADDED", actorName: managerName, actorType: "HUMAN", description: `Internal note added by ${managerName}`, createdAt: new Date(base.getTime() + 25 * 3600_000) },
+        { id: `iae_demo_esc_8`, issueId: id, organizationId: orgId, eventType: "INVESTIGATION_UPDATED", actorName: managerName, actorType: "HUMAN", description: `Investigation details updated by ${managerName}`, createdAt: new Date(base.getTime() + 26 * 3600_000) },
+      ],
+    })
+  }
+
+  if (resolvedIssueRecord && resolvedIssueRecord.resolvedAt) {
+    const base     = resolvedIssueRecord.createdAt
+    const resolved = resolvedIssueRecord.resolvedAt
+    const id       = resolvedIssueRecord.id
+    await prisma.issueAuditEvent.createMany({
+      data: [
+        { id: `iae_demo_res_1`, issueId: id, organizationId: orgId, eventType: "CREATED",   actorName: techName,    actorType: "HUMAN",  description: `Incident submitted by ${techName}`, newValue: "Equipment issue", createdAt: base },
+        { id: `iae_demo_res_2`, issueId: id, organizationId: orgId, eventType: "ASSIGNED",  actorName: managerName, actorType: "HUMAN",  description: `Assigned by ${managerName}`, newValue: managerIds[0], createdAt: new Date(base.getTime() + 10 * 60_000) },
+        { id: `iae_demo_res_3`, issueId: id, organizationId: orgId, eventType: "ACKNOWLEDGED", actorName: managerName, actorType: "HUMAN", description: `Incident acknowledged by ${managerName}`, createdAt: new Date(base.getTime() + 25 * 60_000) },
+        { id: `iae_demo_res_4`, issueId: id, organizationId: orgId, eventType: "STATUS_CHANGED", actorName: techName, actorType: "HUMAN", description: `Status changed from Open to In Progress by ${techName}`, previousValue: "Open", newValue: "In Progress", createdAt: new Date(base.getTime() + 2 * 3600_000) },
+        { id: `iae_demo_res_5`, issueId: id, organizationId: orgId, eventType: "INVESTIGATION_UPDATED", actorName: managerName, actorType: "HUMAN", description: `Investigation details updated by ${managerName}`, createdAt: new Date(base.getTime() + 3 * 3600_000) },
+        { id: `iae_demo_res_6`, issueId: id, organizationId: orgId, eventType: "RESOLVED",  actorName: managerName, actorType: "HUMAN",  description: `Incident resolved by ${managerName}`, previousValue: "In Progress", newValue: "Resolved", createdAt: resolved },
+        { id: `iae_demo_res_7`, issueId: id, organizationId: orgId, eventType: "RESOLUTION_VERIFIED", actorName: managerName, actorType: "HUMAN", description: `Resolution verified by ${managerName}`, createdAt: new Date(resolved.getTime() + 3600_000) },
+      ],
+    })
+
+    // Also add investigation details to this resolved issue
+    await prisma.issue.update({
+      where: { id },
+      data: {
+        circumstancesDescription: "Equipment was running at full capacity when fault was first noticed. Operator reported unusual noise before complete failure.",
+        contributingFactors: "Deferred preventive maintenance. Part was operating beyond recommended service interval by approximately 3 weeks.",
+        suspectedRootCause: "Component fatigue due to extended operation past scheduled service interval.",
+        containmentActions: "Equipment taken offline immediately. Adjacent units inspected for similar wear.",
+        preventativeActions: "Preventive maintenance schedule updated. Alert threshold set at 80% of service interval.",
+        verifiedAt: new Date(resolved.getTime() + 3600_000),
+        verificationNote: "Verified by manager — equipment running normally. No recurrence in 48h post-repair.",
+      },
+    })
+  }
+
+  if (recentIssueRecord) {
+    const base = recentIssueRecord.createdAt
+    const id   = recentIssueRecord.id
+    await prisma.issueAuditEvent.createMany({
+      data: [
+        { id: `iae_demo_new_1`, issueId: id, organizationId: orgId, eventType: "CREATED",  actorName: techName,    actorType: "HUMAN", description: `Incident submitted by ${techName}`, newValue: "New issue", createdAt: base },
+        { id: `iae_demo_new_2`, issueId: id, organizationId: orgId, eventType: "ASSIGNED", actorName: managerName, actorType: "HUMAN", description: `Assigned by ${managerName}`, newValue: managerIds[0], createdAt: new Date(base.getTime() + 5 * 60_000) },
+      ],
+    })
+  }
+
   // ── A few issue comments for realism ─────────────────────────────────────
-  // Find the escalated issue to add a comment thread
-  const escalatedIssueRecord = await prisma.issue.findFirst({
-    where: { organizationId: orgId, isEscalated: true },
-    select: { id: true },
-  })
+  // Find the escalated issue to add a comment thread (re-use escalatedIssueRecord fetched above)
 
   if (escalatedIssueRecord) {
     await prisma.issueComment.createMany({

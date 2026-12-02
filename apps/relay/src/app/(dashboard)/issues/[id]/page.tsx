@@ -21,6 +21,10 @@ import { IssueSuggestions } from "@/components/issues/issue-suggestions"
 import { SopLinkPanel } from "@/components/issues/sop-link-panel"
 import { CopyLink } from "@/components/ui/copy-link"
 import { RecentlyViewedTracker } from "@/components/layout/recently-viewed-tracker"
+import { AuditTimeline } from "@/components/issues/audit-timeline"
+import { ResponseMetrics } from "@/components/issues/response-metrics"
+import { InvestigationSection } from "@/components/issues/investigation-section"
+import { FileDown } from "lucide-react"
 
 export default async function IssueDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await getSession()
@@ -44,6 +48,7 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ id
       escalations: { orderBy: { createdAt: "desc" } },
       attachments: { orderBy: { createdAt: "asc" } },
       sop: { select: { id: true, title: true } },
+      auditEvents: { orderBy: { createdAt: "asc" } },
     },
   })
 
@@ -92,6 +97,11 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ id
   })
 
   const canLinkSOP = ["ADMIN", "MANAGER"].includes(session.role)
+  const canEditInvestigation = ["ADMIN", "MANAGER"].includes(session.role)
+
+  // First ASSIGNED or ROUTED audit event timestamp
+  const firstAssignedEvent = issue.auditEvents.find(e => e.eventType === "ASSIGNED" || e.eventType === "ROUTED")
+  const assignedAt = firstAssignedEvent ? new Date(firstAssignedEvent.createdAt) : null
 
   const [orgVendors, availableSOPs] = await Promise.all([
     prisma.vendor.findMany({
@@ -194,6 +204,14 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ id
             </div>
             <div className="flex flex-col gap-2 items-end">
               <IssueActions issue={issue} users={orgUsers.map(u => ({ id: u.id, name: u.name, role: u.role, email: u.email, department: u.department?.name ?? undefined, location: u.location?.name ?? undefined }))} vendors={orgVendors} sessionRole={session.role} />
+              <Link
+                href={`/issues/${issue.id}/audit-report`}
+                target="_blank"
+                className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-700 border border-gray-200 rounded-md px-2.5 py-1.5"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                Download Report
+              </Link>
               <AcknowledgeButton
                 issueId={issue.id}
                 priority={issue.priority}
@@ -346,6 +364,35 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ id
           </div>
         </div>
 
+        {/* Response Metrics */}
+        <div className="mb-4">
+          <ResponseMetrics
+            createdAt={issue.createdAt}
+            acknowledgedAt={issue.acknowledgedAt}
+            resolvedAt={issue.resolvedAt}
+            verifiedAt={issue.verifiedAt}
+            escalationCount={issue.escalationLevel}
+            lastEscalatedAt={issue.lastEscalatedAt}
+            assignedAt={assignedAt}
+          />
+        </div>
+
+        {/* Investigation & Root Cause */}
+        <div className="mb-4">
+          <InvestigationSection
+            issueId={issue.id}
+            canEdit={canEditInvestigation}
+            circumstancesDescription={issue.circumstancesDescription ?? null}
+            contributingFactors={issue.contributingFactors ?? null}
+            suspectedRootCause={issue.suspectedRootCause ?? null}
+            containmentActions={issue.containmentActions ?? null}
+            preventativeActions={issue.preventativeActions ?? null}
+            verifiedAt={issue.verifiedAt ?? null}
+            verificationNote={issue.verificationNote ?? null}
+            resolvedAt={issue.resolvedAt ?? null}
+          />
+        </div>
+
         {/* Manual SOP linking — admin/manager only */}
         {canLinkSOP && (
           <div className="mb-4" data-tour="sop-panel">
@@ -399,30 +446,19 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ id
             />
           </div>
 
-          {/* Activity / History */}
+          {/* Audit Timeline */}
           <div className="bg-white rounded-xl border border-gray-200 p-4" data-tour="escalation-timeline">
-            <h3 className="font-medium text-gray-900 mb-3 text-sm">Activity Log</h3>
-            <div className="space-y-2">
-              {issue.escalations.map((esc) => (
-                <div key={esc.id} className="text-xs text-gray-500 border-l-2 border-red-300 pl-2 py-1">
-                  <div className="font-medium text-red-600">Escalated to Level {esc.toLevel}</div>
-                  {esc.reason && <div>{esc.reason}</div>}
-                  <div className="text-gray-400">{formatDistanceToNow(new Date(esc.createdAt), { addSuffix: true })}</div>
-                </div>
-              ))}
-              {issue.history.map((h) => (
-                <div key={h.id} className="text-xs text-gray-500 border-l-2 border-gray-200 pl-2 py-1">
-                  <div className="font-medium text-gray-700 capitalize">{h.field.replace(/([A-Z])/g, " $1").toLowerCase()} changed</div>
-                  {h.oldValue && h.newValue && (
-                    <div>{h.oldValue} → {h.newValue}</div>
-                  )}
-                  <div className="text-gray-400">{formatDistanceToNow(new Date(h.createdAt), { addSuffix: true })}</div>
-                </div>
-              ))}
-              {issue.history.length === 0 && issue.escalations.length === 0 && (
-                <p className="text-xs text-gray-400">No activity yet</p>
-              )}
-            </div>
+            <h3 className="font-medium text-gray-900 mb-3 text-sm">Audit Timeline</h3>
+            <AuditTimeline
+              auditEvents={issue.auditEvents.map(e => ({
+                ...e,
+                createdAt: e.createdAt.toISOString(),
+              }))}
+              history={issue.history.map(h => ({
+                ...h,
+                createdAt: h.createdAt.toISOString(),
+              }))}
+            />
           </div>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getSession } from "@/lib/session"
 import { prisma } from "@/lib/prisma"
+import { writeAuditEvent } from "@/lib/issue-audit"
 
 export async function POST(
   _req: NextRequest,
@@ -34,6 +35,15 @@ export async function POST(
       },
     }),
   ])
+
+  writeAuditEvent({
+    issueId:        id,
+    organizationId: session.organizationId,
+    eventType:      "ACKNOWLEDGED",
+    actorId:        session.userId,
+    actorName:      session.name ?? session.email,
+    description:    `Incident acknowledged by ${session.name ?? session.email}`,
+  }).catch(() => {/* non-critical */})
 
   return NextResponse.json({ ok: true, acknowledgedAt: now.toISOString() })
 }

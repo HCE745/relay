@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session"
 import { prisma } from "@/lib/prisma"
 import { resolveIssuePattern } from "@/lib/patterns"
 import { requireActiveSubscription } from "@/lib/subscription-guard"
+import { writeAuditEvents, type AuditEventInput, statusLabel, priorityLabel } from "@/lib/issue-audit"
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession()
@@ -89,6 +90,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
   const updateData: Record<string, unknown> = {}
   const historyEntries: Array<{ field: string; oldValue: string | null; newValue: string | null }> = []
+  const auditEntries: AuditEventInput[] = []
+  const actorName = session.name ?? session.userId
 
   const tracked = ["status", "priority", "assignedToId", "locationId", "departmentId"] as const
   for (const field of tracked) {
@@ -99,6 +102,43 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         newValue: String(body[field] ?? ""),
       })
       updateData[field] = body[field]
+    }
+  }
+
+  // Structured audit events for tracked fields
+  if ("status" in body && body.status !== existing.status) {
+    const prev = statusLabel(existing.status)
+    const next = statusLabel(body.status as string)
+    if (body.status === "RESOLVED") {
+      auditEntries.push({ issueId: id, organizationId: session.organizationId, eventType: "RESOLVED",
+        actorId: session.userId, actorName, description: `Incident resolved by ${actorName}`,
+        previousValue: prev, newValue: next })
+    } else if (existing.status === "RESOLVED") {
+      auditEntries.push({ issueId: id, organizationId: session.organizationId, eventType: "REOPENED",
+        actorId: session.userId, actorName, description: `Incident reopened by ${actorName}`,
+        previousValue: prev, newValue: next })
+    } else {
+      auditEntries.push({ issueId: id, organizationId: session.organizationId, eventType: "STATUS_CHANGED",
+        actorId: session.userId, actorName, description: `Status changed from ${prev} to ${next} by ${actorName}`,
+        previousValue: prev, newValue: next })
+    }
+  }
+  if ("priority" in body && body.priority !== existing.priority) {
+    const prev = priorityLabel(existing.priority)
+    const next = priorityLabel(body.priority as string)
+    auditEntries.push({ issueId: id, organizationId: session.organizationId, eventType: "PRIORITY_CHANGED",
+      actorId: session.userId, actorName, description: `Priority changed from ${prev} to ${next} by ${actorName}`,
+      previousValue: prev, newValue: next })
+  }
+  if ("assignedToId" in body && body.assignedToId !== existing.assignedToId) {
+    if (body.assignedToId) {
+      auditEntries.push({ issueId: id, organizationId: session.organizationId, eventType: "ASSIGNED",
+        actorId: session.userId, actorName, description: `Assigned by ${actorName}`,
+        previousValue: existing.assignedToId ?? null, newValue: body.assignedToId as string })
+    } else {
+      auditEntries.push({ issueId: id, organizationId: session.organizationId, eventType: "UNASSIGNED",
+        actorId: session.userId, actorName, description: `Assignment removed by ${actorName}`,
+        previousValue: existing.assignedToId ?? null, newValue: null })
     }
   }
 
@@ -124,6 +164,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     updateData.rootCause = body.rootCause || null
     if (body.rootCause && body.rootCause !== existing.rootCause) {
       historyEntries.push({ field: "rootCause", oldValue: existing.rootCause ?? null, newValue: body.rootCause })
+      auditEntries.push({ issueId: id, organizationId: session.organizationId, eventType: "INVESTIGATION_UPDATED",
+        actorId: session.userId, actorName, description: `Confirmed root cause recorded by ${actorName}`, newValue: body.rootCause as string })
     }
   }
   if (body.timeToResolve !== undefined) updateData.timeToResolve = body.timeToResolve || null
@@ -131,6 +173,34 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     updateData.resolutionCategory = body.resolutionCategory || null
     if (body.resolutionCategory && body.resolutionCategory !== existing.resolutionCategory) {
       historyEntries.push({ field: "resolutionCategory", oldValue: existing.resolutionCategory ?? null, newValue: body.resolutionCategory })
+    }
+  }
+
+  // Investigation fields (migration 0085)
+  const investigationFields = [
+    "circumstancesDescription", "contributingFactors", "suspectedRootCause",
+    "containmentActions", "preventativeActions",
+  ] as const
+  let investigationChanged = false
+  for (const f of investigationFields) {
+    if (f in body) {
+      updateData[f] = body[f] || null
+      investigationChanged = true
+    }
+  }
+  if (investigationChanged) {
+    auditEntries.push({ issueId: id, organizationId: session.organizationId, eventType: "INVESTIGATION_UPDATED",
+      actorId: session.userId, actorName, description: `Investigation details updated by ${actorName}` })
+  }
+  // Resolution verification
+  if (body.verificationNote !== undefined || body.verifiedAt !== undefined) {
+    if (body.verificationNote) updateData.verificationNote = body.verificationNote
+    if (body.verifiedAt === "now") {
+      updateData.verifiedAt     = new Date()
+      updateData.verifiedById   = session.userId
+      auditEntries.push({ issueId: id, organizationId: session.organizationId, eventType: "RESOLUTION_VERIFIED",
+        actorId: session.userId, actorName, description: `Resolution verified by ${actorName}`,
+        newValue: body.verificationNote as string | null ?? null })
     }
   }
 
@@ -169,6 +239,10 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         ...e,
       })),
     })
+  }
+
+  if (auditEntries.length > 0) {
+    writeAuditEvents(auditEntries).catch(() => {/* non-critical */})
   }
 
   // Close open assignments when issue is resolved

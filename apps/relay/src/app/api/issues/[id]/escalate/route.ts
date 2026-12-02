@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getSession } from "@/lib/session"
 import { prisma } from "@/lib/prisma"
 import { sendEmail, issueEscalatedEmail } from "@/lib/email"
+import { writeAuditEvent } from "@/lib/issue-audit"
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession()
@@ -98,6 +99,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       }),
     }).catch(console.error)
   }
+
+  writeAuditEvent({
+    issueId:        id,
+    organizationId: session.organizationId,
+    eventType:      "ESCALATED",
+    actorId:        session.userId,
+    actorName:      session.name ?? session.userId,
+    description:    `Escalated to level ${toLevel} by ${session.name ?? session.userId}${reason ? `: ${reason}` : ""}`,
+    previousValue:  String(fromLevel),
+    newValue:       String(toLevel),
+    metadata:       reason ? { reason } : null,
+  }).catch(() => {/* non-critical */})
 
   return NextResponse.json(updated)
 }

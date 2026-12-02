@@ -241,6 +241,7 @@ model Organization {
 
   // ── Industrial / External Devices ─────────────────────────────────────────
   externalDevices         ExternalDevice[]
+  issueAuditEvents        IssueAuditEvent[]
 }
 
 model CustomView {
@@ -573,6 +574,15 @@ model Issue {
   sourceOrgId           String?  // originating org ID (if routed to us from another org)
   sourceOrgName         String?  // denormalized for display
   externalDeviceId      String?  // set when issue was submitted via ExternalDevice API
+  // ── Investigation fields (Migration 0085) ──────────────────────────────────
+  circumstancesDescription String?  // detailed account of what happened
+  contributingFactors      String?  // factors that contributed (prose)
+  suspectedRootCause       String?  // suspected before confirmed (rootCause = confirmed)
+  containmentActions       String?  // immediate steps taken to limit impact
+  preventativeActions      String?  // steps to prevent recurrence
+  verifiedAt               DateTime? // when resolution was independently verified
+  verifiedById             String?   // who verified (denormalized string)
+  verificationNote         String?   // verification details
   createdAt             DateTime @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -593,6 +603,7 @@ model Issue {
   conversation            Conversation?
   assignments             Assignment[]      @relation("IssueAssignments")
   customerFeedback        CustomerFeedback[]
+  auditEvents             IssueAuditEvent[]
 
   @@index([organizationId, status])
   @@index([organizationId, priority])
@@ -636,6 +647,37 @@ model IssueEscalation {
   createdAt DateTime @default(now())
 
   issue Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+}
+
+// ── Incident Audit Timeline (Migration 0085) ──────────────────────────────────
+// Immutable structured audit events. Never update or delete rows.
+// Supplements IssueHistory (raw field diffs) with human-readable events.
+// actorType: 'HUMAN' | 'SYSTEM' | 'ANONYMOUS'
+model IssueAuditEvent {
+  id             String   @id @default(cuid())
+  issueId        String
+  organizationId String
+  eventType      String   // CREATED | STATUS_CHANGED | PRIORITY_CHANGED | ASSIGNED | UNASSIGNED
+                           // ESCALATED | ACKNOWLEDGED | NOTIFICATION_SENT | COMMENT_ADDED
+                           // INTERNAL_NOTE_ADDED | ATTACHMENT_ADDED | SOP_LINKED | ROUTED
+                           // INVESTIGATION_UPDATED | CORRECTIVE_ACTION_CREATED
+                           // CORRECTIVE_ACTION_COMPLETED | RESOLVED | RESOLUTION_VERIFIED
+                           // REOPENED | FIELD_CHANGED | SYSTEM_EVENT
+  actorId        String?  // null for SYSTEM actorType
+  actorName      String?  // denormalized — preserved if user is later deleted
+  actorType      String   @default("HUMAN")
+  description    String
+  previousValue  String?
+  newValue       String?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  issue        Issue        @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([issueId, createdAt])
+  @@index([organizationId, createdAt])
+  @@index([eventType])
 }
 
 model EscalationPolicy {

@@ -13,6 +13,7 @@ import { sendPushNotification } from "@/lib/push-notifications"
 import { checkDuplicateIssue, suggestIssueTitle } from "@/lib/ai-haiku"
 import { logActivationEvent } from "@/lib/analytics"
 import { requireActiveSubscription } from "@/lib/subscription-guard"
+import { writeAuditEvent } from "@/lib/issue-audit"
 
 // ── AI category + priority inference ──────────────────────────────────────────
 
@@ -442,6 +443,17 @@ export async function POST(request: NextRequest) {
     recordType:  "issue",
   }).catch(() => {/* non-critical */})
 
+  // ── Audit event (append-only, non-blocking) ───────────────────────────────
+  writeAuditEvent({
+    issueId:        issue.id,
+    organizationId: session.organizationId,
+    eventType:      "CREATED",
+    actorId:        session.userId,
+    actorName:      session.name ?? session.userId,
+    description:    `Incident submitted by ${session.name ?? session.userId}`,
+    newValue:       issue.title,
+  }).catch(() => {/* non-critical */})
+
   // ── History + assignee notification ───────────────────────────────────────
   await prisma.issueHistory.create({
     data: {
@@ -477,6 +489,19 @@ export async function POST(request: NextRequest) {
         },
       }),
     ])
+    writeAuditEvent({
+      issueId:        issue.id,
+      organizationId: session.organizationId,
+      eventType:      routingRuleName ? "ROUTED" : "ASSIGNED",
+      actorId:        session.userId,
+      actorName:      session.name ?? session.userId,
+      actorType:      routingRuleName ? "SYSTEM" : "HUMAN",
+      description:    routingRuleName
+        ? `Auto-routed via rule "${routingRuleName}"`
+        : `Assigned by ${session.name ?? session.userId}`,
+      newValue:       resolvedAssigneeId,
+    }).catch(() => {/* non-critical */})
+
     // Fire push alongside in-app notification (non-blocking)
     void sendPushNotification(
       resolvedAssigneeId,

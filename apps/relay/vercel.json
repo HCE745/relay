@@ -1,5 +1,6 @@
 {
   "buildCommand": "pnpm exec prisma generate && pnpm exec next build",
+  "ignoreCommand": "exit 0",
   "crons": [
     {
       "path":     "/api/cron/imap-sync",

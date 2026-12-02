@@ -1,0 +1,201 @@
+name: Production Deploy
+
+# Triggered on every push to main that touches the relay app.
+# Vercel git-push auto-deploy is disabled via ignoreCommand in vercel.json;
+# this workflow is the ONLY path to production.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/relay/**"
+      - "packages/auth/**"
+      - "packages/ui/**"
+      - "packages/database/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch: {}
+
+# One deployment at a time. A second push waits; it does not cancel.
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test → Migrate → Deploy
+    runs-on: ubuntu-latest
+    environment: production
+
+    # Local postgres for integration tests
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: relay_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # ── Type safety ────────────────────────────────────────────────────────
+      - name: Generate Prisma client
+        run: pnpm --filter relay exec prisma generate
+
+      - name: TypeScript check
+        run: pnpm --filter relay exec tsc --noEmit
+
+      # ── Integration tests ──────────────────────────────────────────────────
+      - name: Analytics query integration tests
+        run: .github/scripts/test-analytics-queries.sh
+        env:
+          TEST_DATABASE_URL: postgresql://test:test@localhost:5432/relay_test
+
+      # ── Migration detection ────────────────────────────────────────────────
+      - name: Check for pending migrations
+        id: migrations
+        run: |
+          cd apps/relay
+          STATUS=$(DATABASE_URL="${{ secrets.DIRECT_DATABASE_URL }}" \
+                   npx prisma migrate status 2>&1)
+          echo "$STATUS"
+          if echo "$STATUS" | grep -qE "is not up to date|Following migration"; then
+            echo "pending=true"  >> "$GITHUB_OUTPUT"
+          else
+            echo "pending=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # ── Pre-migration backup ───────────────────────────────────────────────
+      - name: Install postgres client
+        if: steps.migrations.outputs.pending == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-client
+
+      - name: Backup production database
+        if: steps.migrations.outputs.pending == 'true'
+        run: |
+          TIMESTAMP=$(date -u +%Y%m%d_%H%M%S)
+          BACKUP="backup_pre_deploy_${TIMESTAMP}.dump"
+          pg_dump "${{ secrets.DIRECT_DATABASE_URL }}" -Fc -f "/tmp/${BACKUP}"
+          SIZE=$(du -h "/tmp/${BACKUP}" | cut -f1)
+          echo "Backup: ${BACKUP} (${SIZE})"
+
+          # Upload to Supabase Storage (bucket: backups — create it if absent)
+          SURL="${{ secrets.SUPABASE_URL }}"
+          SKEY="${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}"
+
+          # Ensure bucket exists
+          curl -sS -X POST "${SURL}/storage/v1/bucket" \
+            -H "Authorization: Bearer ${SKEY}" \
+            -H "Content-Type: application/json" \
+            -d '{"id":"backups","name":"backups","public":false}' | cat
+
+          # Upload dump
+          HTTP=$(curl -sS -o /dev/null -w "%{http_code}" -X POST \
+            "${SURL}/storage/v1/object/backups/${BACKUP}" \
+            -H "Authorization: Bearer ${SKEY}" \
+            -H "Content-Type: application/octet-stream" \
+            -H "x-upsert: true" \
+            --data-binary "@/tmp/${BACKUP}")
+          echo "Upload HTTP: ${HTTP}"
+          [ "$HTTP" = "200" ] || [ "$HTTP" = "201" ] || \
+            { echo "Backup upload failed (HTTP ${HTTP})"; exit 1; }
+          echo "Backup stored: ${BACKUP}"
+
+      # ── Run migrations ─────────────────────────────────────────────────────
+      - name: Deploy migrations
+        if: steps.migrations.outputs.pending == 'true'
+        run: |
+          cd apps/relay
+          DATABASE_URL="${{ secrets.DIRECT_DATABASE_URL }}" \
+            npx prisma migrate deploy
+          echo "Migrations applied successfully"
+
+      # ── Trigger Vercel deployment ──────────────────────────────────────────
+      - name: Trigger Vercel deploy hook
+        id: vercel
+        run: |
+          RESPONSE=$(curl -sS -X POST "${{ secrets.VERCEL_DEPLOY_HOOK_URL }}")
+          echo "$RESPONSE"
+          JOB_ID=$(echo "$RESPONSE" | python3 -c \
+            "import sys,json; print(json.load(sys.stdin)['job']['id'])")
+          echo "job_id=${JOB_ID}" >> "$GITHUB_OUTPUT"
+          echo "Vercel deployment triggered: ${JOB_ID}"
+
+      - name: Wait for deployment to become READY
+        run: |
+          JOB="${{ steps.vercel.outputs.job_id }}"
+          TIMEOUT=300
+          ELAPSED=0
+          echo "Waiting for deployment ${JOB} to be ready..."
+          while [ $ELAPSED -lt $TIMEOUT ]; do
+            sleep 15
+            ELAPSED=$((ELAPSED + 15))
+            STATE=$(curl -sS \
+              -H "Authorization: Bearer ${{ secrets.VERCEL_TOKEN }}" \
+              "https://api.vercel.com/v13/deployments/${JOB}" \
+              | python3 -c "import sys,json; print(json.load(sys.stdin).get('status','UNKNOWN'))")
+            echo "  ${ELAPSED}s — ${STATE}"
+            case "$STATE" in
+              READY)   echo "Deployment ready"; break ;;
+              ERROR|CANCELED) echo "Deployment failed: ${STATE}"; exit 1 ;;
+            esac
+          done
+          [ $ELAPSED -ge $TIMEOUT ] && { echo "Deployment timed out after ${TIMEOUT}s"; exit 1; }
+
+      # ── Smoke tests ────────────────────────────────────────────────────────
+      - name: Production smoke tests
+        run: |
+          APP="https://app.getrelay.software"
+          PASS=0; FAIL=0
+
+          check() {
+            local LABEL="$1" EXPECTED="$2" ACTUAL="$3"
+            if [ "$ACTUAL" = "$EXPECTED" ]; then
+              echo "PASS: ${LABEL} → ${ACTUAL}"
+              PASS=$((PASS+1))
+            else
+              echo "FAIL: ${LABEL} expected ${EXPECTED}, got ${ACTUAL}"
+              FAIL=$((FAIL+1))
+            fi
+          }
+
+          check "health"      "200" "$(curl -sS -o /dev/null -w '%{http_code}' "${APP}/api/health")"
+          check "api/auth"    "401" "$(curl -sS -o /dev/null -w '%{http_code}' \
+            -X POST "${APP}/api/ext/v1/report" -H 'Content-Type: application/json' -d '{}')"
+
+          # Analytics page redirects to login (3xx) or loads (200) — either is OK
+          STATUS=$(curl -sS -o /dev/null -w '%{http_code}' -L "${APP}/sales/website-analytics" \
+            -H 'Cookie: ' --max-redirs 3)
+          if [ "$STATUS" = "200" ] || [[ "$STATUS" == 3* ]]; then
+            echo "PASS: analytics page → ${STATUS}"
+            PASS=$((PASS+1))
+          else
+            echo "FAIL: analytics page → ${STATUS}"
+            FAIL=$((FAIL+1))
+          fi
+
+          echo ""
+          echo "Results: ${PASS} passed, ${FAIL} failed"
+          [ $FAIL -eq 0 ] || exit 1

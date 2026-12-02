@@ -1,8 +1,10 @@
 /**
  * IP enrichment service — server-side only.
- * Uses ipinfo.io free tier (50k/month, commercial OK) when IPINFO_TOKEN is set.
+ * Uses IPinfo Lite API (free, unlimited, commercial OK with attribution) when IPINFO_TOKEN is set.
+ * Lite provides: ASN number, org name, org domain, country. City/region/coords come from Vercel headers.
  * Caches results by /24 prefix in IpEnrichmentCache with a 7-day TTL.
  * Never stores raw IP addresses.
+ * Attribution: Organization data powered by IPinfo (https://ipinfo.io)
  */
 
 import { prisma } from "@/lib/prisma"
@@ -140,7 +142,7 @@ export function classifyOrg(rawOrg: string | null): {
   return { ipOrg: stripped, networkType: "unknown", orgConfidence: "low" }
 }
 
-/** Fetch enrichment from ipinfo.io. Returns null if token not configured or request fails. */
+/** Fetch enrichment from IPinfo Lite API. Returns null if token not configured or request fails. */
 async function fetchIpInfo(ip: string): Promise<Partial<EnrichmentResult> | null> {
   const token = process.env.IPINFO_TOKEN
   if (!token) return null
@@ -149,7 +151,9 @@ async function fetchIpInfo(ip: string): Promise<Partial<EnrichmentResult> | null
   if (/^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|127\.|::1$|^$)/.test(ip)) return null
 
   try {
-    const url = `https://ipinfo.io/${encodeURIComponent(ip)}/json?token=${token}`
+    // IPinfo Lite API: free, unlimited, returns ASN + org + country.
+    // City/region/coords are NOT in Lite — those come from Vercel geo headers.
+    const url = `https://api.ipinfo.io/lite/${encodeURIComponent(ip)}?token=${token}`
     const res = await fetch(url, {
       signal: AbortSignal.timeout(3000),
       headers: { "Accept": "application/json" },
@@ -157,46 +161,39 @@ async function fetchIpInfo(ip: string): Promise<Partial<EnrichmentResult> | null
     if (!res.ok) return null
 
     const data = await res.json() as {
-      org?: string
-      city?: string
-      region?: string
-      country?: string
-      postal?: string
-      loc?: string // "lat,lon"
+      ip?:            string
+      asn?:           string   // e.g. "AS15169"
+      as_name?:       string   // e.g. "Google LLC"
+      as_domain?:     string   // e.g. "google.com"
+      country_code?:  string   // ISO 3166-1 alpha-2, e.g. "US"
+      country?:       string   // e.g. "United States"
+      continent_code?: string
+      continent?:     string
     }
 
-    const rawOrg = data.org ?? null
+    if (!data.as_name && !data.asn) return null
+
+    // Reconstruct rawOrg in "AS##### OrgName" format for classifyOrg compatibility
+    const rawOrg = data.asn && data.as_name
+      ? `${data.asn} ${data.as_name}`
+      : (data.as_name ?? null)
+
     const { ipOrg, networkType, orgConfidence } = classifyOrg(rawOrg)
-
-    // Parse ASN
-    const asnMatch = rawOrg?.match(/^(AS\d+)\s+(.+)$/)
-    const asn    = asnMatch?.[1] ?? null
-    const asnOrg = asnMatch?.[2] ?? rawOrg
-
-    // Parse lat/lon
-    let lat: number | null = null
-    let lon: number | null = null
-    if (data.loc) {
-      const [latStr, lonStr] = data.loc.split(",")
-      lat = latStr ? parseFloat(latStr) : null
-      lon = lonStr ? parseFloat(lonStr) : null
-      if (isNaN(lat!)) lat = null
-      if (isNaN(lon!)) lon = null
-    }
 
     return {
       rawOrg,
-      asn,
-      asnOrg: asnOrg ?? null,
+      asn:           data.asn      ?? null,
+      asnOrg:        data.as_name  ?? null,
       ipOrg,
       networkType,
       orgConfidence,
-      country:    data.country  ?? null,
-      region:     data.region   ?? null,
-      city:       data.city     ?? null,
-      postalCode: data.postal   ?? null,
-      lat,
-      lon,
+      // Lite doesn't provide city/region/postal/coords — Vercel headers are the source for these
+      country:    data.country_code ?? null,
+      region:     null,
+      city:       null,
+      postalCode: null,
+      lat:        null,
+      lon:        null,
     }
   } catch {
     return null

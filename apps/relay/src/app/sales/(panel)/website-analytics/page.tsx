@@ -1410,6 +1410,13 @@ export default async function WebsiteAnalyticsPage({
               <RefreshCw className="w-3 h-3" /> Refresh data
             </Link>
             <span className="text-xs text-gray-600">Last updated: {updatedAt}</span>
+            <span className="text-xs text-gray-700 ml-auto">
+              Organization data by{" "}
+              <a href="https://ipinfo.io" target="_blank" rel="noopener noreferrer"
+                className="text-gray-600 hover:text-gray-400 underline underline-offset-2">
+                IPinfo
+              </a>
+            </span>
           </div>
 
           {/* Manager-only cleanup panel */}

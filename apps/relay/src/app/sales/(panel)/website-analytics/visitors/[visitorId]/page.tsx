@@ -31,7 +31,7 @@ export default async function VisitorDetailPage({
   const { visitorId } = await params
 
   // All visits for this visitor, chronological
-  const [visits, sessionStats, attributedClicks] = await Promise.all([
+  const [visits, sessionStats] = await Promise.all([
     prisma.websiteVisit.findMany({
       where:   { visitorId, isBot: false },
       orderBy: { createdAt: "asc" },
@@ -60,21 +60,11 @@ export default async function VisitorDetailPage({
       ORDER BY MIN("createdAt") ASC
     `,
 
-    prisma.linkClick.findMany({
-      where:   { websiteVisit: { some: { visitorId } } },
-      include: {
-        prospect:  { select: { id: true, companyName: true, currentCrmStatus: true } },
-        contact:   { select: { id: true, name: true, email: true } },
-        crmEmail:  { select: { id: true, subject: true, sentAt: true } },
-        salesUser: { select: { id: true, name: true } },
-      },
-      take: 20,
-    }).catch(() => []),
   ])
 
-  // Also find attributed clicks by trackingToken from visits
+  // Find attributed clicks by trackingToken from visits (the correct join)
   const tokens = [...new Set(visits.map(v => v.trackingToken).filter(Boolean))] as string[]
-  const tokenClicks = tokens.length > 0
+  const allClicks = tokens.length > 0
     ? await prisma.linkClick.findMany({
         where: { token: { in: tokens } },
         include: {
@@ -85,10 +75,6 @@ export default async function VisitorDetailPage({
         },
       })
     : []
-
-  const allClicks = [...attributedClicks, ...tokenClicks].filter(
-    (c, i, arr) => arr.findIndex(x => x.id === c.id) === i
-  )
 
   if (visits.length === 0) {
     return (

@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 import { BrowserOptOut } from "./browser-opt-out"
 import { DateRangePicker } from "./date-range-picker"
+import { AnalyticsCleanupPanel } from "./cleanup-panel"
 
 export const dynamic = "force-dynamic"
 
@@ -454,6 +455,16 @@ export default async function WebsiteAnalyticsPage({
     prisma.websiteVisit.count({ where: { ...FILTER, page: "/book-demo" } }),
     prevFilter ? prisma.websiteVisit.count({ where: { ...prevFilter, page: "/book-demo" } }) : Promise.resolve(0),
   ])
+
+  // Cleanup stats for managers/admins
+  const cleanupStats = salesSession.isManager
+    ? await prisma.$queryRaw<Array<{ exclusionReason: string | null; count: bigint }>>`
+        SELECT "exclusionReason", COUNT(*) AS count
+        FROM "WebsiteVisit"
+        WHERE "isInternal" = true
+        GROUP BY "exclusionReason" ORDER BY count DESC
+      `
+    : []
 
   // Funnel query
   const funnelData = await prisma.$queryRaw<Array<{ page: string; visitors: bigint }>>`
@@ -1252,25 +1263,35 @@ export default async function WebsiteAnalyticsPage({
               <li>• IP addresses are used only for geolocation and ID derivation; they are not stored.</li>
               <li>• Authenticated users (session= cookie on app routes) are excluded from marketing analytics.</li>
               <li>• Visitors can opt out at any time by visiting this page and clicking "Exclude this browser".</li>
-              <li>• Data is retained indefinitely. Bulk cleanup tools are available to super admins in the Super Admin panel.</li>
+              <li>• Data is retained indefinitely. Bulk cleanup tools are available to managers and administrators below.</li>
             </ul>
           </div>
 
-          {/* Refresh + SA link */}
-          <div className="pt-4 border-t border-gray-800 flex items-center justify-between flex-wrap gap-3">
-            <div className="flex items-center gap-3">
-              <Link href={`${viewBase}&view=${view}`}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-gray-800 text-gray-400 rounded-lg hover:bg-gray-700 hover:text-white">
-                <RefreshCw className="w-3 h-3" /> Refresh data
-              </Link>
-              <span className="text-xs text-gray-600">Last updated: {updatedAt}</span>
-            </div>
-            {salesSession.isSuperAdmin && (
-              <Link href="/super-admin/crm/analytics" className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300">
-                <Layers className="w-3 h-3" /> Super Admin cleanup panel
-              </Link>
-            )}
+          {/* Refresh */}
+          <div className="pt-4 border-t border-gray-800 flex items-center gap-3 flex-wrap">
+            <Link href={`${viewBase}&view=${view}`}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-gray-800 text-gray-400 rounded-lg hover:bg-gray-700 hover:text-white">
+              <RefreshCw className="w-3 h-3" /> Refresh data
+            </Link>
+            <span className="text-xs text-gray-600">Last updated: {updatedAt}</span>
           </div>
+
+          {/* Manager-only cleanup panel */}
+          {salesSession.isManager && (
+            <div className="pt-5 border-t border-gray-800">
+              <div className="flex items-center gap-2 mb-4">
+                <Layers className="w-4 h-4 text-gray-500" />
+                <h3 className="text-sm font-medium text-gray-200">Data Cleanup</h3>
+                <span className="text-xs text-gray-600 ml-1">Managers &amp; admins only</span>
+              </div>
+              <AnalyticsCleanupPanel
+                cleanupStats={cleanupStats.map(r => ({
+                  reason: r.exclusionReason ?? "none",
+                  count:  Number(r.count),
+                }))}
+              />
+            </div>
+          )}
         </div>
       </section>
 

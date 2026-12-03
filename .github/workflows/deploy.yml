@@ -171,59 +171,31 @@ jobs:
           DATABASE_URL="$DB_URL" npx prisma migrate deploy
           echo "Migrations applied successfully"
 
-      # ── Trigger Vercel deployment ──────────────────────────────────────────
-      - name: Trigger Vercel deploy hook
+      # ── Deploy to Vercel ───────────────────────────────────────────────────
+      # Uses vercel CLI deploy (not deploy hook) so ignoreCommand in vercel.json
+      # does not cancel the build. The CLI call blocks until READY or ERROR.
+      - name: Install Vercel CLI
+        run: npm install -g vercel@66
+
+      - name: Deploy to Vercel
         id: vercel
         env:
-          VERCEL_HOOK_RAW: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
           VERCEL_TOKEN_RAW: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_i6ryjLUO1IA79lR3eClG8o0H
+          VERCEL_PROJECT_ID: prj_kZSVylFAKxJ2rzgzaNEIVpKfTAxm
         run: |
-          VERCEL_HOOK="$(printf '%s' "$VERCEL_HOOK_RAW" | tr -d '\n\r')"
           VERCEL_TOKEN="$(printf '%s' "$VERCEL_TOKEN_RAW" | tr -d '\n\r')"
-
-          RESPONSE=$(curl -sS -X POST "$VERCEL_HOOK")
-          echo "$RESPONSE"
-          echo "Vercel deploy hook triggered"
-
-          # Wait for Vercel to register the deployment, then find its uid
-          sleep 20
-          DEPLOY_DATA=$(curl -sS \
-            -H "Authorization: Bearer $VERCEL_TOKEN" \
-            "https://api.vercel.com/v13/deployments?limit=5")
-          echo "Recent deployments: ${DEPLOY_DATA}"
-          DEPLOY_ID=$(echo "$DEPLOY_DATA" | python3 -c \
-            'import sys,json; d=json.load(sys.stdin); deps=d.get("deployments",[]); print(deps[0].get("uid",deps[0].get("id","")) if deps else "")')
-          echo "deploy_id=${DEPLOY_ID}" >> "$GITHUB_OUTPUT"
-          echo "Vercel deployment ID: ${DEPLOY_ID}"
-
-      - name: Wait for deployment to become READY
-        env:
-          VERCEL_TOKEN_RAW: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          DEPLOY_ID="${{ steps.vercel.outputs.deploy_id }}"
-          VERCEL_TOKEN="$(printf '%s' "$VERCEL_TOKEN_RAW" | tr -d '\n\r')"
-          if [ -z "${DEPLOY_ID}" ]; then
-            echo "No deployment ID — cannot poll. Assuming deployment succeeded."
-            exit 0
-          fi
-          TIMEOUT=360
-          ELAPSED=0
-          echo "Waiting for deployment ${DEPLOY_ID} to be ready..."
-          while [ $ELAPSED -lt $TIMEOUT ]; do
-            sleep 15
-            ELAPSED=$((ELAPSED + 15))
-            RESPONSE=$(curl -sS \
-              -H "Authorization: Bearer $VERCEL_TOKEN" \
-              "https://api.vercel.com/v13/deployments/${DEPLOY_ID}")
-            STATE=$(echo "$RESPONSE" | python3 -c \
-              'import sys,json; d=json.load(sys.stdin); print(d.get("readyState",d.get("status","UNKNOWN")))')
-            echo "  ${ELAPSED}s — ${STATE}"
-            case "$STATE" in
-              READY)   echo "Deployment ready"; exit 0 ;;
-              ERROR|CANCELED) echo "Deployment failed: ${STATE}"; exit 1 ;;
-            esac
-          done
-          echo "Deployment timed out after ${TIMEOUT}s"; exit 1
+          cd apps/relay
+          echo "Deploying to Vercel production..."
+          vercel deploy --prod --yes --token="$VERCEL_TOKEN" 2>&1 | tee /tmp/vercel_out.txt
+          EXIT_CODE=${PIPESTATUS[0]}
+          DEPLOY_URL=$(tail -1 /tmp/vercel_out.txt)
+          echo "--- vercel output (tokens redacted) ---"
+          grep -viE 'token|password|secret' /tmp/vercel_out.txt || true
+          echo "--- end vercel output ---"
+          echo "deploy_url=${DEPLOY_URL}" >> "$GITHUB_OUTPUT"
+          echo "Deployment URL: ${DEPLOY_URL}"
+          exit $EXIT_CODE
 
       # ── Smoke tests ────────────────────────────────────────────────────────
       - name: Production smoke tests

@@ -47,7 +47,9 @@
     "shared-facility": "Gemeinsame Einrichtung",
     "settings": "Einstellungen",
     "notifications": "Benachrichtigungen",
-    "logout": "Abmelden"
+    "logout": "Abmelden",
+    "inbox": "Posteingang",
+    "assistance": "Hilfe"
   },
   "Settings": {
     "language": "Sprache",

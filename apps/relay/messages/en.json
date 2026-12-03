@@ -47,7 +47,9 @@
     "shared-facility": "Shared Facility",
     "settings": "Settings",
     "notifications": "Notifications",
-    "logout": "Logout"
+    "logout": "Logout",
+    "inbox": "Inbox",
+    "assistance": "Assistance"
   },
   "Settings": {
     "language": "Language",

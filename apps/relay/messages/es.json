@@ -47,7 +47,9 @@
     "shared-facility": "Instalación Compartida",
     "settings": "Configuración",
     "notifications": "Notificaciones",
-    "logout": "Cerrar sesión"
+    "logout": "Cerrar sesión",
+    "inbox": "Bandeja de entrada",
+    "assistance": "Asistencia"
   },
   "Settings": {
     "language": "Idioma",

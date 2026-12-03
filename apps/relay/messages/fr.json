@@ -47,7 +47,9 @@
     "shared-facility": "Installation partagée",
     "settings": "Paramètres",
     "notifications": "Notifications",
-    "logout": "Déconnexion"
+    "logout": "Déconnexion",
+    "inbox": "Boîte de réception",
+    "assistance": "Assistance"
   },
   "Settings": {
     "language": "Langue",

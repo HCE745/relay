@@ -47,7 +47,9 @@
     "shared-facility": "Instalação Compartilhada",
     "settings": "Configurações",
     "notifications": "Notificações",
-    "logout": "Sair"
+    "logout": "Sair",
+    "inbox": "Caixa de entrada",
+    "assistance": "Assistência"
   },
   "Settings": {
     "language": "Idioma",

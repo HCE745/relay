@@ -47,7 +47,9 @@
     "shared-facility": "Wspólna placówka",
     "settings": "Ustawienia",
     "notifications": "Powiadomienia",
-    "logout": "Wyloguj"
+    "logout": "Wyloguj",
+    "inbox": "Skrzynka odbiorcza",
+    "assistance": "Pomoc"
   },
   "Settings": {
     "language": "Język",

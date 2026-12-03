@@ -47,7 +47,9 @@
     "shared-facility": "Struttura condivisa",
     "settings": "Impostazioni",
     "notifications": "Notifiche",
-    "logout": "Esci"
+    "logout": "Esci",
+    "inbox": "Posta in arrivo",
+    "assistance": "Assistenza"
   },
   "Settings": {
     "language": "Lingua",

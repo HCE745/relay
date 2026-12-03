@@ -47,7 +47,9 @@
     "shared-facility": "Gedeelde faciliteit",
     "settings": "Instellingen",
     "notifications": "Meldingen",
-    "logout": "Uitloggen"
+    "logout": "Uitloggen",
+    "inbox": "Inbox",
+    "assistance": "Hulp"
   },
   "Settings": {
     "language": "Taal",

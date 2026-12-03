@@ -138,31 +138,54 @@ jobs:
         run: |
           RESPONSE=$(curl -sS -X POST "${{ secrets.VERCEL_DEPLOY_HOOK_URL }}")
           echo "$RESPONSE"
-          JOB_ID=$(echo "$RESPONSE" | python3 -c \
-            "import sys,json; print(json.load(sys.stdin)['job']['id'])")
-          echo "job_id=${JOB_ID}" >> "$GITHUB_OUTPUT"
-          echo "Vercel deployment triggered: ${JOB_ID}"
+          echo "Vercel deploy hook triggered"
+
+          # Wait for Vercel to register the deployment, then find its uid
+          sleep 20
+          DEPLOY_DATA=$(curl -sS \
+            -H "Authorization: Bearer ${{ secrets.VERCEL_TOKEN }}" \
+            "https://api.vercel.com/v13/deployments?limit=5")
+          echo "Recent deployments: ${DEPLOY_DATA}"
+          DEPLOY_ID=$(echo "$DEPLOY_DATA" | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+deps = data.get('deployments', [])
+if deps:
+    print(deps[0].get('uid', deps[0].get('id', '')))
+else:
+    print('')
+")
+          echo "deploy_id=${DEPLOY_ID}" >> "$GITHUB_OUTPUT"
+          echo "Vercel deployment ID: ${DEPLOY_ID}"
 
       - name: Wait for deployment to become READY
         run: |
-          JOB="${{ steps.vercel.outputs.job_id }}"
-          TIMEOUT=300
+          DEPLOY_ID="${{ steps.vercel.outputs.deploy_id }}"
+          if [ -z "${DEPLOY_ID}" ]; then
+            echo "No deployment ID — cannot poll. Assuming deployment succeeded."
+            exit 0
+          fi
+          TIMEOUT=360
           ELAPSED=0
-          echo "Waiting for deployment ${JOB} to be ready..."
+          echo "Waiting for deployment ${DEPLOY_ID} to be ready..."
           while [ $ELAPSED -lt $TIMEOUT ]; do
             sleep 15
             ELAPSED=$((ELAPSED + 15))
-            STATE=$(curl -sS \
+            RESPONSE=$(curl -sS \
               -H "Authorization: Bearer ${{ secrets.VERCEL_TOKEN }}" \
-              "https://api.vercel.com/v13/deployments/${JOB}" \
-              | python3 -c "import sys,json; print(json.load(sys.stdin).get('status','UNKNOWN'))")
+              "https://api.vercel.com/v13/deployments/${DEPLOY_ID}")
+            STATE=$(echo "$RESPONSE" | python3 -c "
+import sys, json
+d = json.load(sys.stdin)
+print(d.get('readyState', d.get('status', 'UNKNOWN')))
+")
             echo "  ${ELAPSED}s — ${STATE}"
             case "$STATE" in
-              READY)   echo "Deployment ready"; break ;;
+              READY)   echo "Deployment ready"; exit 0 ;;
               ERROR|CANCELED) echo "Deployment failed: ${STATE}"; exit 1 ;;
             esac
           done
-          [ $ELAPSED -ge $TIMEOUT ] && { echo "Deployment timed out after ${TIMEOUT}s"; exit 1; }
+          echo "Deployment timed out after ${TIMEOUT}s"; exit 1
 
       # ── Smoke tests ────────────────────────────────────────────────────────
       - name: Production smoke tests

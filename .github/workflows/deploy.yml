@@ -80,10 +80,11 @@ jobs:
           cd apps/relay
           echo "--- prisma migrate status ---"
 
-          # Write output to file so exit code is captured cleanly and we can
-          # grep the file multiple times without echoing secrets into the log.
-          DATABASE_URL="$DB_URL" npx prisma migrate status >/tmp/ms.txt 2>&1
-          EXIT_CODE=$?
+          # Write output to file; capture exit code with || so bash -e does not
+          # abort before EXIT_CODE=$? runs (prisma exits 1 on pending migrations).
+          EXIT_CODE=0
+          DATABASE_URL="$DB_URL" npx prisma migrate status >/tmp/ms.txt 2>&1 \
+            || EXIT_CODE=$?
           echo "exit code: $EXIT_CODE"
 
           # Display only lines that do not contain the connection URL.

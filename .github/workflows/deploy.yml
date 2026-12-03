@@ -74,30 +74,44 @@ jobs:
       # ── Migration detection ────────────────────────────────────────────────
       - name: Check for pending migrations
         id: migrations
+        env:
+          DB_URL: ${{ secrets.DIRECT_DATABASE_URL }}
         run: |
           cd apps/relay
-          STATUS=$(DATABASE_URL="${{ secrets.DIRECT_DATABASE_URL }}" \
-                   npx prisma migrate status 2>&1)
+          echo "--- prisma migrate status ---"
+
+          # Write output to file so exit code is captured cleanly and we can
+          # grep the file multiple times without echoing secrets into the log.
+          DATABASE_URL="$DB_URL" npx prisma migrate status >/tmp/ms.txt 2>&1
           EXIT_CODE=$?
-          echo "$STATUS"
+          echo "exit code: $EXIT_CODE"
+
+          # Display only lines that do not contain the connection URL.
+          # This prevents GitHub Actions from masking the entire output block.
+          grep -viE 'postgresql://|postgres://|pooler\.supabase\.com|supabase\.co' \
+            /tmp/ms.txt || true
 
           # Connectivity or authentication failures must abort the deployment.
-          if echo "$STATUS" | grep -qE "P1001|P1000|Can't reach database|connect ECONNREFUSED|authentication failed|password authentication"; then
-            echo "ERROR: Database connectivity or authentication failed — aborting deployment"
+          if grep -qiE 'P1001|P1000|can.t reach|econnrefused|authentication failed|password authentication' \
+               /tmp/ms.txt; then
+            echo "ERROR: DB connectivity or authentication failed — aborting"
             exit 1
           fi
 
-          # Any other unexpected non-zero exit that isn't a known pending-migration
-          # signal also aborts the deployment rather than silently skipping migrations.
-          if [ "$EXIT_CODE" -ne 0 ] && ! echo "$STATUS" | grep -qE "is not up to date|Following migration"; then
-            echo "ERROR: Unexpected error from prisma migrate status (exit $EXIT_CODE) — aborting deployment"
-            exit 1
-          fi
-
-          if echo "$STATUS" | grep -qE "is not up to date|Following migration"; then
-            echo "pending=true"  >> "$GITHUB_OUTPUT"
-          else
+          # Prisma 5.x outputs "not yet been applied" when migrations are pending.
+          # Also handles older "is not up to date" phrasing.
+          if grep -qiE 'not yet been applied|not been applied|following migration|is not up to date' \
+               /tmp/ms.txt; then
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+            echo "Pending migrations detected → will back up and migrate"
+          elif [ "$EXIT_CODE" -eq 0 ]; then
             echo "pending=false" >> "$GITHUB_OUTPUT"
+            echo "Database is up to date → skipping migration"
+          else
+            echo "ERROR: Unexpected output from prisma migrate status (exit $EXIT_CODE)"
+            echo "--- full output (may be partially redacted) ---"
+            cat /tmp/ms.txt
+            exit 1
           fi
 
       # ── Pre-migration backup ───────────────────────────────────────────────

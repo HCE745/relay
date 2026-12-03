@@ -146,15 +146,8 @@ jobs:
             -H "Authorization: Bearer ${{ secrets.VERCEL_TOKEN }}" \
             "https://api.vercel.com/v13/deployments?limit=5")
           echo "Recent deployments: ${DEPLOY_DATA}"
-          DEPLOY_ID=$(echo "$DEPLOY_DATA" | python3 -c "
-import sys, json
-data = json.load(sys.stdin)
-deps = data.get('deployments', [])
-if deps:
-    print(deps[0].get('uid', deps[0].get('id', '')))
-else:
-    print('')
-")
+          DEPLOY_ID=$(echo "$DEPLOY_DATA" | python3 -c \
+            'import sys,json; d=json.load(sys.stdin); deps=d.get("deployments",[]); print(deps[0].get("uid",deps[0].get("id","")) if deps else "")')
           echo "deploy_id=${DEPLOY_ID}" >> "$GITHUB_OUTPUT"
           echo "Vercel deployment ID: ${DEPLOY_ID}"
 
@@ -174,11 +167,8 @@ else:
             RESPONSE=$(curl -sS \
               -H "Authorization: Bearer ${{ secrets.VERCEL_TOKEN }}" \
               "https://api.vercel.com/v13/deployments/${DEPLOY_ID}")
-            STATE=$(echo "$RESPONSE" | python3 -c "
-import sys, json
-d = json.load(sys.stdin)
-print(d.get('readyState', d.get('status', 'UNKNOWN')))
-")
+            STATE=$(echo "$RESPONSE" | python3 -c \
+              'import sys,json; d=json.load(sys.stdin); print(d.get("readyState",d.get("status","UNKNOWN")))')
             echo "  ${ELAPSED}s — ${STATE}"
             case "$STATE" in
               READY)   echo "Deployment ready"; exit 0 ;;

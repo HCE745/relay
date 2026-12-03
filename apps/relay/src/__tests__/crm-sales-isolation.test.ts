@@ -125,7 +125,7 @@ describe("GET /api/sales/companies — prospect list ownership", () => {
     expect(res.status).toBe(200)
 
     // Filter must scope to Rachel's id, never return all prospects
-    const whereArg = mockProspectMany.mock.calls[0][0].where as Record<string, unknown>
+    const whereArg = mockProspectMany.mock.calls[0]![0]!.where as Record<string, unknown>
     expect(whereArg).toMatchObject({ assignedToId: RACHEL_ID })
     expect(whereArg).not.toHaveProperty("NOT")
   })
@@ -142,7 +142,7 @@ describe("GET /api/sales/companies — prospect list ownership", () => {
     expect(res.status).toBe(200)
 
     // Must still use rep-level filter, not manager filter
-    const whereArg = mockProspectMany.mock.calls[0][0].where as Record<string, unknown>
+    const whereArg = mockProspectMany.mock.calls[0]![0]!.where as Record<string, unknown>
     expect(whereArg).toMatchObject({ assignedToId: RACHEL_ID })
     expect(whereArg).not.toHaveProperty("NOT")
   })
@@ -157,7 +157,7 @@ describe("GET /api/sales/companies — prospect list ownership", () => {
     const res = await GET(makeReq("http://localhost/api/sales/companies"))
     expect(res.status).toBe(200)
 
-    const whereArg = mockProspectMany.mock.calls[0][0].where as Record<string, unknown>
+    const whereArg = mockProspectMany.mock.calls[0]![0]!.where as Record<string, unknown>
     expect(whereArg).toHaveProperty("NOT")
     expect(whereArg).not.toHaveProperty("assignedToId")
   })
@@ -171,7 +171,7 @@ describe("GET /api/sales/companies — prospect list ownership", () => {
     const res = await GET(makeReq("http://localhost/api/sales/companies"))
     expect(res.status).toBe(200)
 
-    const whereArg = mockProspectMany.mock.calls[0][0].where as Record<string, unknown>
+    const whereArg = mockProspectMany.mock.calls[0]![0]!.where as Record<string, unknown>
     expect(whereArg).toHaveProperty("NOT")
     expect(whereArg).not.toHaveProperty("assignedToId")
   })
@@ -317,7 +317,7 @@ describe("GET /api/sales/emails — email scoping", () => {
     const res = await GET(makeReq("http://localhost/api/sales/emails?all=true"))
     expect(res.status).toBe(200)
 
-    const whereArg = mockEmailMany.mock.calls[0][0].where as Record<string, unknown>
+    const whereArg = mockEmailMany.mock.calls[0]![0]!.where as Record<string, unknown>
     // Must have OR filter scoping to Rachel's id
     expect(whereArg).toHaveProperty("OR")
     const orFilter = whereArg.OR as Array<Record<string, unknown>>
@@ -351,7 +351,7 @@ describe("GET /api/sales/emails — email scoping", () => {
     expect(res.status).toBe(200)
 
     // Must have ownership filter, not an empty where
-    const whereArg = mockEmailMany.mock.calls[0][0].where as Record<string, unknown>
+    const whereArg = mockEmailMany.mock.calls[0]![0]!.where as Record<string, unknown>
     expect(whereArg).toHaveProperty("OR")
   })
 
@@ -364,7 +364,7 @@ describe("GET /api/sales/emails — email scoping", () => {
     expect(res.status).toBe(200)
 
     // Super-admin path: where clause must NOT have OR with salesUserId scoping
-    const whereArg = mockEmailMany.mock.calls[0][0].where as Record<string, unknown>
+    const whereArg = mockEmailMany.mock.calls[0]![0]!.where as Record<string, unknown>
     expect(whereArg).not.toHaveProperty("OR")
   })
 })
@@ -390,10 +390,10 @@ describe("GET /api/sales/workspace — unread email scoping", () => {
 
     // Find the crmEmail.findMany call for unread emails (direction: "received", isRead: false)
     const unreadCall = mockEmailMany.mock.calls.find(
-      call => (call[0].where as Record<string, unknown>).direction === "received"
+      call => (call[0]!.where as Record<string, unknown>).direction === "received"
     )
     expect(unreadCall).toBeDefined()
-    const where = unreadCall![0].where as Record<string, unknown>
+    const where = unreadCall![0]!.where as Record<string, unknown>
     expect(where).toHaveProperty("mailboxOwnerSalesUserId", RACHEL_ID)
   })
 
@@ -405,10 +405,10 @@ describe("GET /api/sales/workspace — unread email scoping", () => {
     await GET()
 
     const unreadCall = mockEmailMany.mock.calls.find(
-      call => (call[0].where as Record<string, unknown>).direction === "received"
+      call => (call[0]!.where as Record<string, unknown>).direction === "received"
     )
     expect(unreadCall).toBeDefined()
-    const where = unreadCall![0].where as Record<string, unknown>
+    const where = unreadCall![0]!.where as Record<string, unknown>
     // Must have mailboxOwnerSalesUserId filter, not be an empty object
     expect(where).toHaveProperty("mailboxOwnerSalesUserId", RACHEL_ID)
   })

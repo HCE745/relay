@@ -72,7 +72,7 @@ describe("org default dashboard", () => {
       id: "dash2", organizationId: "org1", layoutType: "ORG_SHARED",
     } as never)
 
-    vi.mocked(prisma.$transaction).mockImplementation(async (ops: unknown[]) => {
+    vi.mocked(prisma.$transaction as unknown as (ops: unknown[]) => Promise<unknown[]>).mockImplementation(async (ops: unknown[]) => {
       return Promise.all((ops as Array<Promise<unknown>>).map(op => op))
     })
 
@@ -200,9 +200,7 @@ describe("metric alert notification", () => {
     vi.mocked(prisma.notification.createMany).mockResolvedValue({ count: 2 } as never)
     vi.mocked(prisma.dashboardAlert.update).mockResolvedValue({} as never)
 
-    const { checkMetricAlertsForTest } = await import("../app/api/cron/health-scores/route").catch(() => ({
-      checkMetricAlertsForTest: undefined,
-    }))
+    await import("../app/api/cron/health-scores/route").catch(() => ({}))
 
     // The alert logic runs inside checkMetricAlerts — verify the mock chain would work:
     // value=15 > threshold=10 → should fire → createMany called with 2 notifications

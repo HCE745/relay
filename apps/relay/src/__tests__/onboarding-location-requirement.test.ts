@@ -111,7 +111,7 @@ describe("POST /api/onboarding — location requirement", () => {
     vi.mocked(createSession).mockResolvedValue(undefined as never)
 
     const mockOrg = { plan: "professional", productLine: "RELAY_STANDARD" }
-    ;(prisma as never).$transaction = vi.fn().mockImplementation(
+    ;(prisma as any).$transaction = vi.fn().mockImplementation(
       async (fn: (tx: unknown) => Promise<unknown>) => {
         const tx = {
           organization: { update: vi.fn().mockResolvedValue(mockOrg), findUnique: vi.fn().mockResolvedValue({ name: "Acme Corp" }) },

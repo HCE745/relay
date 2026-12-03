@@ -272,8 +272,7 @@ describe("GET /jobs — list own jobs", () => {
   it("returns 403 without session", async () => {
     vi.mocked(getSession).mockResolvedValue(null as never)
     vi.mocked(getResearchIdentity).mockResolvedValue(null)
-    const req = new NextRequest("http://localhost/api/super-admin/crm/prospects/discover/jobs")
-    const res = await jobsGet(req)
+    const res = await jobsGet()
     expect(res.status).toBe(403)
   })
 
@@ -283,8 +282,7 @@ describe("GET /jobs — list own jobs", () => {
     ]
     mockJobFindMany.mockResolvedValue(jobs)
 
-    const req = new NextRequest("http://localhost/api/super-admin/crm/prospects/discover/jobs")
-    const res = await jobsGet(req)
+    const res = await jobsGet()
     expect(res.status).toBe(200)
     const body = await res.json() as unknown[]
     expect(body).toHaveLength(1)

@@ -178,8 +178,7 @@ describe("POST /api/auth/logout", () => {
     })
     mockDeleteSession.mockResolvedValue(undefined)
     const { POST } = await import("@/app/api/auth/logout/route")
-    const req = new NextRequest("http://localhost/api/auth/logout", { method: "POST" })
-    const res = await POST(req)
+    const res = await POST()
     expect(res.status).toBe(200)
     const body = await res.json() as { ok: boolean }
     expect(body.ok).toBe(true)

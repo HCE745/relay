@@ -76,9 +76,9 @@ describe("POST /api/auth/register — validation", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
-    vi.mocked(prisma.organization as never).create = vi.fn()
+    vi.mocked(prisma.organization as any).create = vi.fn()
     // Mock $transaction to run the callback synchronously
-    ;(prisma as never).$transaction = vi.fn().mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
+    ;(prisma as any).$transaction = vi.fn().mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
       const mockTx = {
         organization: { create: vi.fn().mockResolvedValue({ id: "org-1", name: "Acme Corp", referralCode: "ABC", referralLink: "" }) },
         user:         { create: vi.fn().mockResolvedValue({ id: "user-1", email: "test@example.com", name: "Test User", role: "ADMIN", organizationId: "org-1" }) },

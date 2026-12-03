@@ -112,7 +112,7 @@ describe("GET /api/sales/follow-ups/due-count — stale JWT scoping", () => {
     const res = await GET()
     expect(res.status).toBe(200)
 
-    const whereArg = mockEmailCount.mock.calls[0][0].where as Record<string, unknown>
+    const whereArg = mockEmailCount.mock.calls[0]![0]!.where as Record<string, unknown>
     expect(whereArg).toMatchObject({ sentBySalesUserId: RACHEL_ID })
   })
 
@@ -123,7 +123,7 @@ describe("GET /api/sales/follow-ups/due-count — stale JWT scoping", () => {
     const { GET } = await import("@/app/api/sales/follow-ups/due-count/route")
     await GET()
 
-    const whereArg = mockEmailCount.mock.calls[0][0].where as Record<string, unknown>
+    const whereArg = mockEmailCount.mock.calls[0]![0]!.where as Record<string, unknown>
     expect(whereArg).toMatchObject({ sentBySalesUserId: RACHEL_ID })
     expect(whereArg).not.toMatchObject({ sentBySalesUserId: undefined })
   })
@@ -135,7 +135,7 @@ describe("GET /api/sales/follow-ups/due-count — stale JWT scoping", () => {
     const { GET } = await import("@/app/api/sales/follow-ups/due-count/route")
     await GET()
 
-    const whereArg = mockEmailCount.mock.calls[0][0].where as Record<string, unknown>
+    const whereArg = mockEmailCount.mock.calls[0]![0]!.where as Record<string, unknown>
     expect(whereArg).not.toHaveProperty("sentBySalesUserId")
   })
 

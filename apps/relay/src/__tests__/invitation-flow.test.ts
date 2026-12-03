@@ -154,7 +154,7 @@ describe("D1 — invitation acceptance session includes org subscription state",
   beforeEach(() => {
     vi.clearAllMocks()
     // new-user path calls prisma.$transaction(async tx => { tx.user.create; tx.userOrgMembership.create; tx.invitation.update })
-    vi.mocked(prisma.$transaction).mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
+    vi.mocked(prisma.$transaction as unknown as (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>).mockImplementation(async (fn) => {
       const fakeTx = {
         user:              { create: vi.mocked(prisma.user.create), update: vi.fn() },
         userOrgMembership: { create: vi.mocked(prisma.userOrgMembership.create) },

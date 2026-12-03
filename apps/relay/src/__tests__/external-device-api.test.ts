@@ -56,7 +56,7 @@ const mockLocFF      = vi.mocked(prisma.location.findFirst)
 const mockDeptFF     = vi.mocked(prisma.department.findFirst)
 const mockUserFF     = vi.mocked(prisma.user.findFirst)
 const mockIssueC     = vi.mocked(prisma.issue.create)
-const mockTx         = vi.mocked(prisma.$transaction)
+const mockTx         = vi.mocked(prisma.$transaction as unknown as (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>)
 const mockCompare    = vi.mocked(compare)
 
 import { POST as reportPost } from "@/app/api/ext/v1/report/route"

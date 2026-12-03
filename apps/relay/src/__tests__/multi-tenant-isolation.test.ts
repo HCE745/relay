@@ -69,7 +69,7 @@ describe("GET /api/issues/[id] — cross-org IDOR", () => {
       id: "issue-1",
       organizationId: "org-A",
       title: "Broken machine",
-      reportedBy: { id: "user-1", name: "User", email: "u@example.com" },
+      reportedById: "user-1",
       assignedTo: null,
       location: null,
       department: null,
@@ -79,7 +79,7 @@ describe("GET /api/issues/[id] — cross-org IDOR", () => {
       history: [],
       escalations: [],
       attachments: [],
-    })
+    } as never)
 
     const req = new NextRequest("http://localhost/api/issues/issue-1")
     const res = await getIssue(req, makeParams("issue-1"))

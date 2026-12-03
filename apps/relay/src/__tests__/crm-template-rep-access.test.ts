@@ -45,16 +45,16 @@ const TEMPLATE_B = "tpl-other-rep"
 const TEMPLATE_S = "tpl-system"
 
 function repSession(id: string) {
-  return { superAdmin: false, salesUserId: id, salesUserRole: "sales_rep", name: "Rep" }
+  return { superAdmin: false, salesUserId: id, salesUserRole: "sales_rep", name: "Rep" } as never
 }
 function managerSession() {
-  return { superAdmin: false, salesUserId: "mgr-id", salesUserRole: "admin_sales", name: "Mgr" }
+  return { superAdmin: false, salesUserId: "mgr-id", salesUserRole: "admin_sales", name: "Mgr" } as never
 }
 function repDbUser() {
-  return { isActive: true, role: "sales_rep", name: "Rachel", isDemo: false }
+  return { isActive: true, role: "sales_rep", name: "Rachel", isDemo: false } as never
 }
 function managerDbUser() {
-  return { isActive: true, role: "admin_sales", name: "Manager", isDemo: false }
+  return { isActive: true, role: "admin_sales", name: "Manager", isDemo: false } as never
 }
 
 function makeReq(method: string, body?: unknown) {

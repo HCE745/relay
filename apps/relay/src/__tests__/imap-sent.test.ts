@@ -90,18 +90,18 @@ describe("POST /api/sales/prospects/[id]/email — Sent-folder integration", () 
       salesUserId: "rep-rachel", salesUserName: "Rachel Schneider",
     })
     // Active-user DB check inside getSalesSession → sales-auth.ts
-    ;(prisma.salesUser.findUnique as MockInstance).mockResolvedValue({
+    ;(prisma.salesUser.findUnique as unknown as MockInstance).mockResolvedValue({
       isActive: true, role: "sales_rep", name: "Rachel Schneider", isDemo: false,
     })
-    ;(prisma.prospect.findUnique as MockInstance).mockResolvedValue({
+    ;(prisma.prospect.findUnique as unknown as MockInstance).mockResolvedValue({
       id: "p-1", companyName: "Acme", currentCrmStatus: "researched",
     })
-    ;(prisma.prospect.update    as MockInstance).mockResolvedValue({})
-    ;(prisma.crmEmail.create    as MockInstance).mockResolvedValue({ id: "email-1", threadId: null })
-    ;(prisma.crmEmail.update    as MockInstance).mockResolvedValue({})
-    ;(prisma.salesCrmActivity.create as MockInstance).mockResolvedValue({})
-    ;(prisma.imapConfig.findFirst  as MockInstance).mockResolvedValue(imapCfg())
-    ;(prisma.imapConfig.findUnique as MockInstance).mockResolvedValue(imapCfg())
+    ;(prisma.prospect.update    as unknown as MockInstance).mockResolvedValue({})
+    ;(prisma.crmEmail.create    as unknown as MockInstance).mockResolvedValue({ id: "email-1", threadId: null })
+    ;(prisma.crmEmail.update    as unknown as MockInstance).mockResolvedValue({})
+    ;(prisma.salesCrmActivity.create as unknown as MockInstance).mockResolvedValue({})
+    ;(prisma.imapConfig.findFirst  as unknown as MockInstance).mockResolvedValue(imapCfg())
+    ;(prisma.imapConfig.findUnique as unknown as MockInstance).mockResolvedValue(imapCfg())
 
     mockDecryptField.mockReturnValue("decrypted-pw")
     mockSendViaTitanSmtp.mockResolvedValue(MIME_BUFFER)
@@ -173,8 +173,8 @@ describe("POST /api/sales/prospects/[id]/email — Sent-folder integration", () 
   })
 
   it("does NOT call appendToSentFolder and sets sentFolderAttempted=false when no ImapConfig (Resend fallback)", async () => {
-    ;(prisma.imapConfig.findFirst  as MockInstance).mockResolvedValue(null)
-    ;(prisma.imapConfig.findUnique as MockInstance).mockResolvedValue(null)
+    ;(prisma.imapConfig.findFirst  as unknown as MockInstance).mockResolvedValue(null)
+    ;(prisma.imapConfig.findUnique as unknown as MockInstance).mockResolvedValue(null)
 
     // Route errors because RESEND_API_KEY is not set in test env — expected
     await callRoute().catch(() => {})
@@ -196,7 +196,7 @@ describe("IMAP sync deduplication — Sent-folder copies", () => {
     // If we appended a message with Message-ID X and the CRM already has a record for it
     // (created when the email was sent), the sync finds it and skips it → no DB duplicate.
 
-    ;(prisma.crmEmail.findFirst as MockInstance).mockResolvedValue({
+    ;(prisma.crmEmail.findFirst as unknown as MockInstance).mockResolvedValue({
       id: "email-1", messageId: "test-msg-id-123",
     })
 

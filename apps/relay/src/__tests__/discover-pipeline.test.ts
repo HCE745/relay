@@ -43,7 +43,7 @@ function makeCompany(overrides: Record<string, unknown> = {}): Record<string, un
 }
 
 function makeTextBlock(text: string) {
-  return { type: "text" as const, text }
+  return { type: "text" as const, text, citations: [] as never[] }
 }
 
 function emptyBatchOpts(): BatchProcessOpts {

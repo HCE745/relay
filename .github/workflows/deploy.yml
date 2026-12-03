@@ -124,16 +124,23 @@ jobs:
 
       - name: Backup production database
         if: steps.migrations.outputs.pending == 'true'
+        env:
+          DB_URL_RAW: ${{ secrets.DIRECT_DATABASE_URL }}
+          SUPABASE_URL_RAW: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY_RAW: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
+          # Strip any trailing newlines/CR that may have been pasted into secrets.
+          DB_URL="$(printf '%s' "$DB_URL_RAW"       | tr -d '\n\r')"
+          SURL="$(printf '%s'   "$SUPABASE_URL_RAW" | tr -d '\n\r')"
+          SKEY="$(printf '%s'   "$SUPABASE_KEY_RAW" | tr -d '\n\r')"
+
           TIMESTAMP=$(date -u +%Y%m%d_%H%M%S)
           BACKUP="backup_pre_deploy_${TIMESTAMP}.dump"
-          pg_dump "${{ secrets.DIRECT_DATABASE_URL }}" -Fc -f "/tmp/${BACKUP}"
+          pg_dump "$DB_URL" -Fc -f "/tmp/${BACKUP}"
           SIZE=$(du -h "/tmp/${BACKUP}" | cut -f1)
           echo "Backup: ${BACKUP} (${SIZE})"
 
           # Upload to Supabase Storage (bucket: backups — create it if absent)
-          SURL="${{ secrets.SUPABASE_URL }}"
-          SKEY="${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}"
 
           # Ensure bucket exists
           curl -sS -X POST "${SURL}/storage/v1/bucket" \
@@ -156,24 +163,32 @@ jobs:
       # ── Run migrations ─────────────────────────────────────────────────────
       - name: Deploy migrations
         if: steps.migrations.outputs.pending == 'true'
+        env:
+          DB_URL_RAW: ${{ secrets.DIRECT_DATABASE_URL }}
         run: |
           cd apps/relay
-          DATABASE_URL="${{ secrets.DIRECT_DATABASE_URL }}" \
-            npx prisma migrate deploy
+          DB_URL="$(printf '%s' "$DB_URL_RAW" | tr -d '\n\r')"
+          DATABASE_URL="$DB_URL" npx prisma migrate deploy
           echo "Migrations applied successfully"
 
       # ── Trigger Vercel deployment ──────────────────────────────────────────
       - name: Trigger Vercel deploy hook
         id: vercel
+        env:
+          VERCEL_HOOK_RAW: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+          VERCEL_TOKEN_RAW: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          RESPONSE=$(curl -sS -X POST "${{ secrets.VERCEL_DEPLOY_HOOK_URL }}")
+          VERCEL_HOOK="$(printf '%s' "$VERCEL_HOOK_RAW" | tr -d '\n\r')"
+          VERCEL_TOKEN="$(printf '%s' "$VERCEL_TOKEN_RAW" | tr -d '\n\r')"
+
+          RESPONSE=$(curl -sS -X POST "$VERCEL_HOOK")
           echo "$RESPONSE"
           echo "Vercel deploy hook triggered"
 
           # Wait for Vercel to register the deployment, then find its uid
           sleep 20
           DEPLOY_DATA=$(curl -sS \
-            -H "Authorization: Bearer ${{ secrets.VERCEL_TOKEN }}" \
+            -H "Authorization: Bearer $VERCEL_TOKEN" \
             "https://api.vercel.com/v13/deployments?limit=5")
           echo "Recent deployments: ${DEPLOY_DATA}"
           DEPLOY_ID=$(echo "$DEPLOY_DATA" | python3 -c \
@@ -182,8 +197,11 @@ jobs:
           echo "Vercel deployment ID: ${DEPLOY_ID}"
 
       - name: Wait for deployment to become READY
+        env:
+          VERCEL_TOKEN_RAW: ${{ secrets.VERCEL_TOKEN }}
         run: |
           DEPLOY_ID="${{ steps.vercel.outputs.deploy_id }}"
+          VERCEL_TOKEN="$(printf '%s' "$VERCEL_TOKEN_RAW" | tr -d '\n\r')"
           if [ -z "${DEPLOY_ID}" ]; then
             echo "No deployment ID — cannot poll. Assuming deployment succeeded."
             exit 0
@@ -195,7 +213,7 @@ jobs:
             sleep 15
             ELAPSED=$((ELAPSED + 15))
             RESPONSE=$(curl -sS \
-              -H "Authorization: Bearer ${{ secrets.VERCEL_TOKEN }}" \
+              -H "Authorization: Bearer $VERCEL_TOKEN" \
               "https://api.vercel.com/v13/deployments/${DEPLOY_ID}")
             STATE=$(echo "$RESPONSE" | python3 -c \
               'import sys,json; d=json.load(sys.stdin); print(d.get("readyState",d.get("status","UNKNOWN")))')

@@ -1,9 +1,10 @@
 import { redirect, notFound } from "next/navigation"
 import { getSession } from "@/lib/session"
 import { prisma } from "@/lib/prisma"
-import { format, formatDistanceToNow } from "date-fns"
+import { format } from "date-fns"
 import { computeResponseMetrics, auditEventLabel } from "@/lib/issue-audit"
 import { ISSUE_STATUS, ISSUE_PRIORITY, ISSUE_CATEGORY } from "@/lib/constants"
+import { AuditReportControls } from "./controls"
 
 export const dynamic = "force-dynamic"
 
@@ -127,7 +128,7 @@ export default async function AuditReportPage({ params }: { params: Promise<{ id
       </head>
       <body>
         <div className="no-print" style={{ marginBottom: 24, display: "flex", justifyContent: "flex-end" }}>
-          <button className="print-btn" onClick={() => window.print()}>Print / Save PDF</button>
+          <AuditReportControls issueId={issue.id} />
         </div>
 
         {/* Header */}

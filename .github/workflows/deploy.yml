@@ -77,8 +77,23 @@ jobs:
         run: |
           cd apps/relay
           STATUS=$(DATABASE_URL="${{ secrets.DIRECT_DATABASE_URL }}" \
-                   npx prisma migrate status 2>&1) || true
+                   npx prisma migrate status 2>&1)
+          EXIT_CODE=$?
           echo "$STATUS"
+
+          # Connectivity or authentication failures must abort the deployment.
+          if echo "$STATUS" | grep -qE "P1001|P1000|Can't reach database|connect ECONNREFUSED|authentication failed|password authentication"; then
+            echo "ERROR: Database connectivity or authentication failed — aborting deployment"
+            exit 1
+          fi
+
+          # Any other unexpected non-zero exit that isn't a known pending-migration
+          # signal also aborts the deployment rather than silently skipping migrations.
+          if [ "$EXIT_CODE" -ne 0 ] && ! echo "$STATUS" | grep -qE "is not up to date|Following migration"; then
+            echo "ERROR: Unexpected error from prisma migrate status (exit $EXIT_CODE) — aborting deployment"
+            exit 1
+          fi
+
           if echo "$STATUS" | grep -qE "is not up to date|Following migration"; then
             echo "pending=true"  >> "$GITHUB_OUTPUT"
           else

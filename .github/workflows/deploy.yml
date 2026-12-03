@@ -77,7 +77,7 @@ jobs:
         run: |
           cd apps/relay
           STATUS=$(DATABASE_URL="${{ secrets.DIRECT_DATABASE_URL }}" \
-                   npx prisma migrate status 2>&1)
+                   npx prisma migrate status 2>&1) || true
           echo "$STATUS"
           if echo "$STATUS" | grep -qE "is not up to date|Following migration"; then
             echo "pending=true"  >> "$GITHUB_OUTPUT"

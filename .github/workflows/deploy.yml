@@ -185,7 +185,6 @@ jobs:
           VERCEL_PROJECT_ID: prj_kZSVylFAKxJ2rzgzaNEIVpKfTAxm
         run: |
           VERCEL_TOKEN="$(printf '%s' "$VERCEL_TOKEN_RAW" | tr -d '\n\r')"
-          cd apps/relay
           echo "Deploying to Vercel production..."
           vercel deploy --prod --yes --token="$VERCEL_TOKEN" 2>&1 | tee /tmp/vercel_out.txt
           EXIT_CODE=${PIPESTATUS[0]}

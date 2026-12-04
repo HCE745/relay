@@ -10,13 +10,18 @@
  * only pass when the font files are available under public/fonts/.
  */
 
-import { describe, it, expect, vi } from "vitest"
+import { describe, it, expect, vi, beforeAll } from "vitest"
+import { PDFDocument } from "pdf-lib"
+import fontkit from "@pdf-lib/fontkit"
+import fs from "fs"
+import path from "path"
 
 // Stub transitive server-only deps so the PDF module can be imported in tests
 vi.mock("server-only", () => ({}))
 vi.mock("@/lib/prisma", () => ({ prisma: {} }))
 
-import { generateAuditReportPdf } from "@/lib/audit-report-pdf"
+import { generateAuditReportPdf, computeMetricsGeometry } from "@/lib/audit-report-pdf"
+import type { MetricItemGeometry } from "@/lib/audit-report-pdf"
 
 // Minimal valid issue used as a base; individual tests override relevant fields.
 function baseIssue(overrides: Record<string, unknown> = {}) {
@@ -317,5 +322,95 @@ describe("generateAuditReportPdf — Unicode regression", () => {
     expect(isPdf(bytes)).toBe(true)
     // A 50-event PDF should be substantially larger than a minimal one
     expect(bytes.length).toBeGreaterThan(10000)
+  })
+})
+
+// ── Metrics layout bounding-box regression ──────────────────────────────────
+// These tests verify that the drawMetricsGrid coordinate math is correct:
+// specifically that label glyph tops are strictly below value glyph bottoms.
+// They use computeMetricsGeometry(), which performs the same calculations as
+// drawMetricsGrid() but returns geometry structs instead of drawing to a page.
+
+describe("computeMetricsGeometry — bounding-box regression", () => {
+  // Real Liberation Sans FontSet loaded once for the whole describe block
+  let fonts: { regular: ReturnType<PDFDocument["embedFont"]> extends Promise<infer F> ? F : never; bold: any; italic: any }
+
+  beforeAll(async () => {
+    const doc = await PDFDocument.create()
+    const fk = (fontkit as unknown as { default?: unknown }).default ?? fontkit
+    doc.registerFontkit(fk as Parameters<typeof doc.registerFontkit>[0])
+    const fontsDir = path.join(process.cwd(), "public", "fonts")
+    const [regular, bold, italic] = await Promise.all([
+      doc.embedFont(fs.readFileSync(path.join(fontsDir, "LiberationSans-Regular.ttf"))),
+      doc.embedFont(fs.readFileSync(path.join(fontsDir, "LiberationSans-Bold.ttf"))),
+      doc.embedFont(fs.readFileSync(path.join(fontsDir, "LiberationSans-Italic.ttf"))),
+    ])
+    fonts = { regular, bold, italic }
+  })
+
+  const stdPairs: [string, string][] = [
+    ["4h 30m", "Time to Acknowledgment"],
+    ["12h 15m", "Time to Assignment"],
+    ["2d 4h", "Total Active Duration"],
+    ["72h 10m", "Calendar Open Duration"],
+    ["2",       "Escalations"],
+    ["1",       "Reopenings"],
+  ]
+
+  it("label top is strictly below value bottom for all items (no vertical overlap)", () => {
+    const geo = computeMetricsGeometry(stdPairs, fonts as any)
+    for (const item of geo) {
+      expect(item.labelTop).toBeLessThan(item.valueBottom)
+    }
+  })
+
+  it("clear gap between value bottom and label top is at least 4pt", () => {
+    const geo = computeMetricsGeometry(stdPairs, fonts as any)
+    for (const item of geo) {
+      const gap = item.valueBottom - item.labelTop
+      expect(gap).toBeGreaterThanOrEqual(4)
+    }
+  })
+
+  it("adjacent rows do not overlap — row 1 value tops are below row 0 label bottoms", () => {
+    const geo = computeMetricsGeometry(stdPairs, fonts as any)
+    const row0 = geo.filter(g => g.row === 0)
+    const row1 = geo.filter(g => g.row === 1)
+    const row0Bottom = Math.min(...row0.map(g => g.labelBottom))
+    const row1Top    = Math.max(...row1.map(g => g.valueTop))
+    // In PDF y-up coordinates: row 1 is below row 0, so row1Top < row0Bottom
+    expect(row1Top).toBeLessThan(row0Bottom)
+  })
+
+  it("multi-word label wrapping still keeps labels below values", () => {
+    const longLabelPairs: [string, string][] = [
+      ["4h 30m", "Time to Initial Acknowledgment by On-Call Manager"],
+      ["12h",    "Time to Assignment and Escalation Notice"],
+      ["2d",     "Total Cumulative Active Open Duration"],
+      ["3",      "Total Escalation Count for This Incident"],
+      ["1",      "Number of Reopenings After Initial Resolution"],
+      ["72h",    "Calendar Duration Including Verification Period"],
+    ]
+    const geo = computeMetricsGeometry(longLabelPairs, fonts as any)
+    for (const item of geo) {
+      expect(item.labelTop).toBeLessThan(item.valueBottom)
+    }
+    // Rows must not overlap each other
+    const rows = [...new Set(geo.map(g => g.row))].sort((a, b) => a - b)
+    for (let ri = 0; ri < rows.length - 1; ri++) {
+      const thisRow = geo.filter(g => g.row === rows[ri])
+      const nextRow = geo.filter(g => g.row === rows[ri + 1])
+      const thisBottom = Math.min(...thisRow.map(g => g.labelBottom))
+      const nextTop    = Math.max(...nextRow.map(g => g.valueTop))
+      expect(nextTop).toBeLessThan(thisBottom)
+    }
+  })
+
+  it("value glyph tops are above value baselines (font metrics are non-trivial)", () => {
+    const geo = computeMetricsGeometry(stdPairs, fonts as any)
+    for (const item of geo) {
+      expect(item.valueTop).toBeGreaterThan(item.valueBaseline)
+      expect(item.valueBottom).toBeLessThan(item.valueBaseline)
+    }
   })
 })

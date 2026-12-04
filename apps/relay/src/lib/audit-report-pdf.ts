@@ -179,20 +179,85 @@ function drawLabel(state: PageState, fonts: FontSet, label: string): PageState {
 }
 
 // Metrics grid constants
-const METRIC_COLS      = 3
-const METRIC_VALUE_SZ  = 15
-const METRIC_LABEL_SZ  = 7.5
-const METRIC_ROW_H     = 38   // value(15) + gap(4) + label(7.5) + bottom-pad(11.5)
-const METRIC_TOP_PAD   = 12   // gap between section-header and first value
-const METRIC_BTM_PAD   = 12   // gap below last row before next section
+const METRIC_COLS     = 3
+const METRIC_VALUE_SZ = 15
+const METRIC_LABEL_SZ = 7.5
+// LABEL_GAP: clear pts between value glyph bottom and label glyph top.
+// Must NOT be a baseline-to-baseline offset; it is computed from actual font
+// descender / ascender heights returned by heightAtSize().
+const LABEL_GAP       = 5
+// Leading between wrapped label lines
+const LABEL_LINE_H    = METRIC_LABEL_SZ + 2
+// Space below each row's last label glyph bottom before the next row
+const ROW_BTM_PAD     = 8
+// Space from section-header cursor to first row's top
+const METRIC_TOP_PAD  = 10
+// Space below the last row before the next section header
+const METRIC_BTM_PAD  = 4
+
+export interface MetricItemGeometry {
+  row:           number
+  col:           number
+  valueBaseline: number
+  valueTop:      number  // = valueBaseline + valueAscent      (PDF y increases upward)
+  valueBottom:   number  // = valueBaseline - valueDescent
+  labelTop:      number  // top of label glyph block; must be < valueBottom
+  labelBaseline: number  // baseline of first label line
+  labelBottom:   number  // bottom of last label line's descenders
+}
+
+/**
+ * Returns the bounding-box geometry of each metric item in the 3-column grid
+ * without rendering anything.  Exported for regression testing.
+ *
+ * itemTopRef is the y of the first row's top (default 1000).
+ */
+export function computeMetricsGeometry(
+  pairs: [string, string][],
+  fonts: FontSet,
+  itemTopRef = 1000,
+): MetricItemGeometry[] {
+  const colW         = CONTENT_W / METRIC_COLS
+  const valueAscent  = fonts.bold.heightAtSize(METRIC_VALUE_SZ, { descender: false })
+  const valueDescent = fonts.bold.heightAtSize(METRIC_VALUE_SZ) - valueAscent
+  const labelAscent  = fonts.regular.heightAtSize(METRIC_LABEL_SZ, { descender: false })
+  const labelDescent = fonts.regular.heightAtSize(METRIC_LABEL_SZ) - labelAscent
+
+  const rows: Array<[string, string][]> = []
+  for (let i = 0; i < pairs.length; i += METRIC_COLS) rows.push(pairs.slice(i, i + METRIC_COLS))
+
+  const rowHeights = rows.map(row =>
+    Math.max(...row.map(([, lbl]) => {
+      const n = wrapText(lbl, fonts.regular, METRIC_LABEL_SZ, colW - 10).length
+      return METRIC_VALUE_SZ + valueDescent + LABEL_GAP + labelAscent + (n - 1) * LABEL_LINE_H + labelDescent
+    })) + ROW_BTM_PAD
+  )
+
+  const result: MetricItemGeometry[] = []
+  let rowTop = itemTopRef
+
+  for (let ri = 0; ri < rows.length; ri++) {
+    for (let ci = 0; ci < rows[ri].length; ci++) {
+      const [, lbl] = rows[ri][ci]
+      const valueBaseline = rowTop - METRIC_VALUE_SZ
+      const valueTop      = valueBaseline + valueAscent
+      const valueBottom   = valueBaseline - valueDescent
+      const labelTop      = valueBottom - LABEL_GAP
+      const labelBaseline = labelTop - labelAscent
+      const n             = wrapText(lbl, fonts.regular, METRIC_LABEL_SZ, colW - 10).length
+      const labelBottom   = labelBaseline - (n - 1) * LABEL_LINE_H - labelDescent
+      result.push({ row: ri, col: ci, valueBaseline, valueTop, valueBottom, labelTop, labelBaseline, labelBottom })
+    }
+    rowTop -= rowHeights[ri]
+  }
+  return result
+}
 
 /**
  * Renders metrics in a 3-column grid.
  *
- * Uses the same coordinate convention as drawText: s.y is the top of the
- * reserved area, text baselines are s.y - offset.  This avoids the
- * coordinate-mismatch that caused metric values to render over the section
- * heading when drawMetricPair passed s.y directly as the PDF baseline.
+ * Label positions are derived from actual font ascent/descent metrics via
+ * heightAtSize(), not hardcoded offsets, so labels never overlap values.
  */
 function drawMetricsGrid(
   state: PageState,
@@ -202,41 +267,59 @@ function drawMetricsGrid(
 ): PageState {
   if (pairs.length === 0) return state
 
-  const rows    = Math.ceil(pairs.length / METRIC_COLS)
-  const totalH  = METRIC_TOP_PAD + rows * METRIC_ROW_H + METRIC_BTM_PAD
-  const colW    = CONTENT_W / METRIC_COLS
+  const colW         = CONTENT_W / METRIC_COLS
+  const valueAscent  = fonts.bold.heightAtSize(METRIC_VALUE_SZ, { descender: false })
+  const valueDescent = fonts.bold.heightAtSize(METRIC_VALUE_SZ) - valueAscent
+  const labelAscent  = fonts.regular.heightAtSize(METRIC_LABEL_SZ, { descender: false })
+
+  const rows: Array<[string, string][]> = []
+  for (let i = 0; i < pairs.length; i += METRIC_COLS) rows.push(pairs.slice(i, i + METRIC_COLS))
+
+  const rowHeights = rows.map(row =>
+    Math.max(...row.map(([, lbl]) => {
+      const n = wrapText(lbl, fonts.regular, METRIC_LABEL_SZ, colW - 10).length
+      const labelDescent = fonts.regular.heightAtSize(METRIC_LABEL_SZ) - labelAscent
+      return METRIC_VALUE_SZ + valueDescent + LABEL_GAP + labelAscent + (n - 1) * LABEL_LINE_H + labelDescent
+    })) + ROW_BTM_PAD
+  )
+
+  const totalH = METRIC_TOP_PAD + rowHeights.reduce((a, b) => a + b, 0) + METRIC_BTM_PAD
 
   let s = ensureSpace(state, doc, totalH)
+  let rowTop = s.y - METRIC_TOP_PAD
 
-  for (let i = 0; i < pairs.length; i++) {
-    const col = i % METRIC_COLS
-    const row = Math.floor(i / METRIC_COLS)
-    const x = MARGIN + col * colW
+  for (let ri = 0; ri < rows.length; ri++) {
+    for (let ci = 0; ci < rows[ri].length; ci++) {
+      const [val, lbl] = rows[ri][ci]
+      const x = MARGIN + ci * colW
 
-    // itemTop is the top edge of this metric item
-    const itemTop = s.y - METRIC_TOP_PAD - row * METRIC_ROW_H
-
-    // Value — baseline at itemTop - METRIC_VALUE_SZ (consistent with drawText)
-    const valueSafe = sanitizeText(pairs[i][0] || "—", fonts.bold)
-    s.page.drawText(valueSafe, {
-      x,
-      y: itemTop - METRIC_VALUE_SZ,
-      size: METRIC_VALUE_SZ,
-      font: fonts.bold,
-      color: rgb(0.07, 0.07, 0.07),
-    })
-
-    // Label — below value with 4pt gap; wraps inside column
-    const labelLines = wrapText(pairs[i][1], fonts.regular, METRIC_LABEL_SZ, colW - 10)
-    for (let li = 0; li < labelLines.length; li++) {
-      s.page.drawText(labelLines[li], {
+      // Value baseline: 15pt below row top
+      const valueBaseline = rowTop - METRIC_VALUE_SZ
+      s.page.drawText(sanitizeText(val || "—", fonts.bold), {
         x,
-        y: itemTop - METRIC_VALUE_SZ - 4 - li * (METRIC_LABEL_SZ + 2),
-        size: METRIC_LABEL_SZ,
-        font: fonts.regular,
-        color: rgb(0.42, 0.44, 0.48),
+        y: valueBaseline,
+        size: METRIC_VALUE_SZ,
+        font: fonts.bold,
+        color: rgb(0.07, 0.07, 0.07),
       })
+
+      // Label top starts LABEL_GAP below the value's descender boundary.
+      // Using heightAtSize ensures this is correct for any font size or face.
+      const valueBottom   = valueBaseline - valueDescent
+      const labelBlockTop = valueBottom - LABEL_GAP
+      const labelLines    = wrapText(lbl, fonts.regular, METRIC_LABEL_SZ, colW - 10)
+      for (let li = 0; li < labelLines.length; li++) {
+        const labelBaseline = labelBlockTop - labelAscent - li * LABEL_LINE_H
+        s.page.drawText(labelLines[li], {
+          x,
+          y: labelBaseline,
+          size: METRIC_LABEL_SZ,
+          font: fonts.regular,
+          color: rgb(0.42, 0.44, 0.48),
+        })
+      }
     }
+    rowTop -= rowHeights[ri]
   }
 
   s.y -= totalH

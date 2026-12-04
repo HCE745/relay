@@ -39,6 +39,7 @@ import {
   Award,
   MessageSquare,
   Settings2,
+  ShieldAlert,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { cn } from "@/lib/utils"
@@ -106,6 +107,7 @@ interface SidebarProps {
   executiveBriefingsEnabled?: boolean
   executiveGoalsEnabled?: boolean
   trendDetectionEnabled?: boolean
+  riskIntelligenceEnabled?: boolean
   voiceInsightsVisible?: boolean
   customerVoiceEnabled?: boolean
   showIntegrations?: boolean
@@ -126,6 +128,7 @@ export function Sidebar({
   executiveBriefingsEnabled,
   executiveGoalsEnabled,
   trendDetectionEnabled,
+  riskIntelligenceEnabled,
   voiceInsightsVisible,
   customerVoiceEnabled,
   showIntegrations,
@@ -236,9 +239,10 @@ export function Sidebar({
   ].filter(Boolean) as Array<{ href: string; label: string; icon: React.ElementType }>
 
   const intelligenceExtras = [
-    executiveBriefingsEnabled && { href: "/executive-briefings", label: t("ai-briefings"),  icon: FileText  },
-    trendDetectionEnabled     && { href: "/trend-alerts",        label: t("trend-alerts"),  icon: TrendingUp },
-    executiveGoalsEnabled     && { href: "/executive-goals",     label: t("goals-kpis"),    icon: Target     },
+    executiveBriefingsEnabled && { href: "/executive-briefings",  label: t("ai-briefings"),        icon: FileText   },
+    trendDetectionEnabled     && { href: "/trend-alerts",         label: t("trend-alerts"),         icon: TrendingUp },
+    executiveGoalsEnabled     && { href: "/executive-goals",      label: t("goals-kpis"),           icon: Target     },
+    riskIntelligenceEnabled   && { href: "/risk-intelligence",    label: "Risk Intelligence",        icon: ShieldAlert },
   ].filter(Boolean) as Array<{ href: string; label: string; icon: React.ElementType }>
 
   const customerVoiceExtras = [

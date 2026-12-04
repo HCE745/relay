@@ -35,6 +35,7 @@ import {
   Megaphone,
   Award,
   MessageSquare,
+  ShieldAlert,
 } from "lucide-react"
 import type { PageKey } from "@/lib/page-access"
 import { RelayIconWhite, RelayWordmarkWhite } from "@/components/logo"
@@ -129,6 +130,7 @@ interface MobileNavProps {
   executiveBriefingsEnabled?: boolean
   executiveGoalsEnabled?: boolean
   trendDetectionEnabled?: boolean
+  riskIntelligenceEnabled?: boolean
   userName?: string
   orgName?: string
   navLabelOverrides?: Record<string, string>
@@ -137,7 +139,7 @@ interface MobileNavProps {
   customerVoiceEnabled?: boolean
 }
 
-export function MobileNav({ allowedPageKeys, showRouting, industry, corporateDashboardEnabled, regionsEnabled, executiveBriefingsEnabled, executiveGoalsEnabled, trendDetectionEnabled, userName, orgName, navLabelOverrides, customViewItems = [], customPageItems = [], customerVoiceEnabled }: MobileNavProps) {
+export function MobileNav({ allowedPageKeys, showRouting, industry, corporateDashboardEnabled, regionsEnabled, executiveBriefingsEnabled, executiveGoalsEnabled, trendDetectionEnabled, riskIntelligenceEnabled, userName, orgName, navLabelOverrides, customViewItems = [], customPageItems = [], customerVoiceEnabled }: MobileNavProps) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -321,9 +323,10 @@ export function MobileNav({ allowedPageKeys, showRouting, industry, corporateDas
                   const extras: Array<{ href: string; label: string; icon: React.ElementType }> =
                     section === "INTELLIGENCE"
                       ? [
-                          ...(executiveBriefingsEnabled ? [{ href: "/executive-briefings", label: "AI Briefings",  icon: FileText   }] : []),
-                          ...(trendDetectionEnabled     ? [{ href: "/trend-alerts",        label: "Trend Alerts",  icon: TrendingUp }] : []),
-                          ...(executiveGoalsEnabled     ? [{ href: "/executive-goals",     label: "Goals & KPIs",  icon: Target     }] : []),
+                          ...(executiveBriefingsEnabled ? [{ href: "/executive-briefings", label: "AI Briefings",       icon: FileText    }] : []),
+                          ...(trendDetectionEnabled     ? [{ href: "/trend-alerts",        label: "Trend Alerts",       icon: TrendingUp  }] : []),
+                          ...(executiveGoalsEnabled     ? [{ href: "/executive-goals",     label: "Goals & KPIs",       icon: Target      }] : []),
+                          ...(riskIntelligenceEnabled   ? [{ href: "/risk-intelligence",   label: "Risk Intelligence",  icon: ShieldAlert }] : []),
                         ]
                       : section === "MAIN"
                       ? [

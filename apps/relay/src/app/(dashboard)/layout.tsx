@@ -63,6 +63,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         trend_detection_enabled: true,
         recognition_enabled: true,
         customer_voice_enabled: true,
+        risk_intelligence_enabled: true,
         navigationConfig: true,
       },
     }),
@@ -172,6 +173,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         executiveBriefingsEnabled={!isEmployeeRole && (org?.executive_briefings_enabled ?? false)}
         executiveGoalsEnabled={!isEmployeeRole && (org?.executive_goals_enabled ?? false)}
         trendDetectionEnabled={!isEmployeeRole && (org?.trend_detection_enabled ?? false)}
+        riskIntelligenceEnabled={!isEmployeeRole && (org?.risk_intelligence_enabled ?? false)}
         voiceInsightsVisible={voiceInsightsVisible}
         customerVoiceEnabled={!isEmployeeRole && (org?.customer_voice_enabled ?? false)}
         showIntegrations={session.role === "ADMIN"}
@@ -190,6 +192,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         executiveBriefingsEnabled={!isEmployeeRole && (org?.executive_briefings_enabled ?? false)}
         executiveGoalsEnabled={!isEmployeeRole && (org?.executive_goals_enabled ?? false)}
         trendDetectionEnabled={!isEmployeeRole && (org?.trend_detection_enabled ?? false)}
+        riskIntelligenceEnabled={!isEmployeeRole && (org?.risk_intelligence_enabled ?? false)}
         userName={session.name ?? ""}
         orgName={org?.name ?? ""}
         customerVoiceEnabled={!isEmployeeRole && (org?.customer_voice_enabled ?? false)}

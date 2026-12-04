@@ -90,6 +90,7 @@ model Organization {
   trend_detection_enabled            Boolean @default(false)
   executive_goals_enabled            Boolean @default(false)
   recognition_enabled                Boolean @default(false)
+  risk_intelligence_enabled          Boolean @default(false)
   customer_voice_enabled             Boolean @default(false)
 
   // ── Workforce Communications feature flags ────────────────────────────────
@@ -192,6 +193,9 @@ model Organization {
   trendAlerts           TrendAlert[]
   executiveGoals        ExecutiveGoal[]
   legalAcceptances      LegalAcceptance[]
+  riskFindings          RiskFinding[]
+  riskAssessments       RiskAssessment[]
+  riskPreventiveActions RiskPreventiveAction[]
   lifecycleStatus       String               @default("Lead")
   canceledAt            DateTime?            // set when subscription transitions to canceled
   demoCalls             DemoCall[]
@@ -1746,6 +1750,146 @@ model GoalProgress {
   goal ExecutiveGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
 
   @@index([goalId])
+}
+
+// ─── Risk Intelligence (Phase I) ─────────────────────────────────────────────
+// Persistent Risk Register, domain scoring, evidence linkage, and preventative
+// action tracking. All gated by risk_intelligence_enabled on Organization.
+// No real customer orgs are enabled during development (isDemo=true or explicit flag).
+
+model RiskFinding {
+  id             String   @id @default(cuid())
+  organizationId String
+  locationId     String?
+  departmentId   String?
+
+  domain         String   // RiskDomain enum value
+  subdomain      String?
+  dedupKey       String   // stable dedup: org+domain+subdomain+entityKey
+
+  title          String
+  description    String
+  severity       String   @default("MEDIUM") // CRITICAL | HIGH | MEDIUM | LOW | INFO
+  status         String   @default("OPEN")   // OPEN | ACKNOWLEDGED | IN_REMEDIATION | RESOLVED | FALSE_POSITIVE
+
+  dataSufficient  Boolean @default(true)
+  dataPointCount  Int     @default(0)
+  confidenceScore Float   @default(1.0)
+
+  regulatoryRef  String?
+  regulatoryNote String?
+
+  rawSignals     Json     @default("{}")
+  formulaVersion Int      @default(1)
+
+  firstDetectedAt   DateTime @default(now())
+  lastReaffirmedAt  DateTime @default(now())
+  resolvedAt        DateTime?
+  suppressUntil     DateTime?
+
+  acknowledgedById String?
+  acknowledgedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  evidence     RiskFindingEvidence[]
+  actions      RiskPreventiveAction[]
+
+  @@unique([organizationId, dedupKey])
+  @@index([organizationId, domain])
+  @@index([organizationId, status])
+  @@index([organizationId, severity])
+  @@index([lastReaffirmedAt])
+}
+
+model RiskFindingEvidence {
+  id            String   @id @default(cuid())
+  findingId     String
+  entityType    String   // "Issue" | "InjuryReport" | "MaintenanceLog" | "Asset"
+  entityId      String
+  relevanceNote String?
+  capturedAt    DateTime @default(now())
+
+  finding RiskFinding @relation(fields: [findingId], references: [id], onDelete: Cascade)
+
+  @@unique([findingId, entityType, entityId])
+  @@index([findingId])
+}
+
+model RiskAssessment {
+  id             String   @id @default(cuid())
+  organizationId String
+  assessedAt     DateTime @default(now())
+
+  overallScore            Int?
+  scoredDomains           Int  @default(0)
+  insufficientDataDomains Int  @default(0)
+  totalFindings           Int  @default(0)
+  criticalFindings        Int  @default(0)
+
+  formulaVersion Int    @default(1)
+  triggerReason  String @default("cron") // "cron" | "manual" | "demo"
+
+  createdAt DateTime @default(now())
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  domainScores RiskDomainScore[]
+
+  @@index([organizationId, assessedAt])
+}
+
+model RiskDomainScore {
+  id             String   @id @default(cuid())
+  assessmentId   String
+  organizationId String
+
+  domain         String
+  score          Int?     // null if dataSufficient = false
+  dataSufficient Boolean @default(true)
+  dataPointCount Int     @default(0)
+
+  rawSignals     Json    @default("{}")
+  formulaVersion Int     @default(1)
+
+  createdAt DateTime @default(now())
+
+  assessment RiskAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@index([assessmentId])
+  @@index([organizationId, domain])
+}
+
+model RiskPreventiveAction {
+  id             String   @id @default(cuid())
+  organizationId String
+  findingId      String
+
+  title          String
+  description    String?
+  status         String   @default("PROPOSED")
+  // PROPOSED | APPROVED | IN_PROGRESS | COMPLETED | DEFERRED | REJECTED
+
+  proposedById   String?
+  authorizedById String?
+  authorizedAt   DateTime?
+  completedAt    DateTime?
+  dueDate        DateTime?
+
+  effectivenessScore Float?
+  effectivenessNote  String?
+  evaluatedAt        DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  finding      RiskFinding  @relation(fields: [findingId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([findingId])
+  @@index([status])
 }
 
 model LegalAcceptance {

@@ -1,11 +1,13 @@
 /**
- * Server component that transparently backfills audit events for demo orgs on
- * dashboard page load. Runs only when the org has zero audit events —  the
- * count query is O(1) on the index so the happy-path cost is negligible.
+ * Server component that transparently backfills audit events for partially or
+ * fully-unseeded demo orgs on dashboard page load. Wrapped in <Suspense> in
+ * the layout so it streams without blocking the initial page render.
  *
- * This is a belt-and-suspenders complement to the instrumentation.ts startup
- * seed: it covers demo sessions created before the most recent deployment
- * and any edge case where the startup seed did not run.
+ * Uses issue.findFirst({ auditEvents: { none: {} } }) to detect partial
+ * population — skips the work if every issue already has at least one event.
+ *
+ * skipDuplicates: true in createMany makes concurrent renders safe; a race
+ * between two page loads produces no duplicate events.
  */
 
 import { backfillDemoAuditEvents, backfillDemoInvestigationData } from "@/lib/audit-event-backfill"
@@ -17,11 +19,12 @@ interface Props {
 
 export async function DemoAuditInit({ organizationId }: Props) {
   try {
-    const hasEvents = await prisma.issueAuditEvent.count({
-      where: { organizationId },
-      take:  1,
+    // Fast existence check: returns null if every issue already has an audit event
+    const unseeded = await prisma.issue.findFirst({
+      where: { organizationId, auditEvents: { none: {} } },
+      select: { id: true },
     })
-    if (hasEvents === 0) {
+    if (unseeded) {
       await backfillDemoAuditEvents(organizationId)
       await backfillDemoInvestigationData(organizationId, { limit: 10 })
     }

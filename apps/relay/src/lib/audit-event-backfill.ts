@@ -245,6 +245,16 @@ export async function backfillDemoAuditEvents(
         `Reopened by ${manager}: verification inspection revealed underlying issue persisting.`,
       ]
       const resolvedAtMs = new Date(resolvedAt).getTime()
+      // Initial resolution (before the reopen)
+      allEvents.push({
+        id: `iae_bf_${sfx}_r`,
+        issueId: id, organizationId: orgId,
+        eventType: "RESOLVED", actorName: owner, actorType: "HUMAN",
+        description: `Incident initially resolved by ${owner}`,
+        previousValue: "In Progress", newValue: "Resolved",
+        createdAt: new Date(resolvedAt),
+      })
+      // Reopened after secondary failure
       allEvents.push({
         id: `iae_bf_${sfx}_ro`,
         issueId: id, organizationId: orgId,
@@ -253,7 +263,7 @@ export async function backfillDemoAuditEvents(
         previousValue: "Resolved", newValue: "In Progress",
         createdAt: new Date(resolvedAtMs + Math.round(timingScale * 4 * hrMs)),
       })
-      // Re-resolve after reopening
+      // Re-resolve after secondary investigation
       allEvents.push({
         id: `iae_bf_${sfx}_r2`,
         issueId: id, organizationId: orgId,

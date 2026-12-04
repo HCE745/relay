@@ -111,6 +111,7 @@ describe("GET /api/issues/[id]/audit-report — authenticated", () => {
     expect(mockGeneratePdf).toHaveBeenCalledWith(
       expect.objectContaining({ id: "iss-1", title: "Machine Overheating" }),
       "Acme Corp",
+      expect.objectContaining({ isDemo: false }),
     )
   })
 
@@ -262,6 +263,7 @@ describe("GET /api/issues/[id]/audit-report — demo issue", () => {
         ]),
       }),
       "Demo Org",
+      expect.objectContaining({ isDemo: false }),
     )
   })
 })
@@ -302,6 +304,7 @@ describe("GET /api/issues/[id]/audit-report — history fallback", () => {
         ]),
       }),
       "Acme Corp",
+      expect.objectContaining({ isDemo: false }),
     )
   })
 })

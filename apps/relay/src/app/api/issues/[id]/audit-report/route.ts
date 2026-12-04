@@ -39,10 +39,10 @@ export async function GET(
 
   const org = await prisma.organization.findUnique({
     where: { id: session.organizationId },
-    select: { name: true },
+    select: { name: true, isDemo: true },
   })
 
-  const pdfBytes = await generateAuditReportPdf(issue, org?.name ?? "")
+  const pdfBytes = await generateAuditReportPdf(issue, org?.name ?? "", { isDemo: org?.isDemo ?? false })
   const filename = `incident-report-${issue.id}.pdf`
 
   return new NextResponse(Buffer.from(pdfBytes), {

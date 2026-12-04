@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { Suspense } from "react"
 import { NextIntlClientProvider } from "next-intl"
 import { getLocale, getMessages } from "next-intl/server"
 import { Sidebar } from "@/components/layout/sidebar"
@@ -280,7 +281,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
       <InstallPrompt />
       {session.isDemo && (
-        <DemoAuditInit organizationId={session.organizationId} />
+        <Suspense>
+          <DemoAuditInit organizationId={session.organizationId} />
+        </Suspense>
       )}
       {session.isDemo && !videoMode && (
         <DemoTourHost

@@ -172,8 +172,9 @@ function drawPageFooter(
 export async function generateAuditReportPdf(
   issue: Parameters<typeof buildPdf>[0],
   orgName: string,
+  opts?: { isDemo?: boolean },
 ): Promise<Uint8Array> {
-  return buildPdf(issue, orgName)
+  return buildPdf(issue, orgName, opts)
 }
 
 async function buildPdf(
@@ -218,7 +219,9 @@ async function buildPdf(
     }[]
   },
   orgName: string,
+  opts?: { isDemo?: boolean },
 ): Promise<Uint8Array> {
+  const isDemo = opts?.isDemo ?? false
   const doc = await PDFDocument.create()
   const regular = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
@@ -275,6 +278,14 @@ async function buildPdf(
   })
 
   s.y = PAGE_H - 72 - 20
+
+  // Demo data notice: clearly labels the report as demonstration-only content
+  if (isDemo) {
+    s.page.drawRectangle({ x: 0, y: s.y - 18, width: PAGE_W, height: 18, color: rgb(1, 0.95, 0.80) })
+    const demoLabel = "DEMONSTRATION DATA — This report contains synthetic sample data generated for demonstration purposes only."
+    s.page.drawText(demoLabel, { x: MARGIN, y: s.y - 13, size: 7.5, font: bold, color: rgb(0.55, 0.38, 0.0) })
+    s.y -= 26
+  }
 
   // Incident title
   s = drawText(s, issue.title, fonts, { size: 16, bold: true })

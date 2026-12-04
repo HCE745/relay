@@ -1,7 +1,89 @@
-import { PDFDocument, StandardFonts, rgb, PDFPage, PDFFont } from "pdf-lib"
+import { PDFDocument, rgb, PDFPage, PDFFont } from "pdf-lib"
+import fontkit from "@pdf-lib/fontkit"
 import { format } from "date-fns"
 import { computeResponseMetrics, auditEventLabel } from "@/lib/issue-audit"
 import { ISSUE_STATUS, ISSUE_PRIORITY, ISSUE_CATEGORY } from "@/lib/constants"
+import path from "path"
+import fs from "fs"
+
+// ── Font loading ────────────────────────────────────────────────────────────
+// Liberation Sans (OFL) — comprehensive Unicode coverage: Latin, Latin Extended,
+// Greek, Cyrillic, arrows (U+2190-21FF), math operators, general punctuation.
+// Files bundled under public/fonts/ and deployed with the app.
+
+const FONT_DIR = path.join(process.cwd(), "public", "fonts")
+
+interface FontBuffers {
+  regular:    Buffer
+  bold:       Buffer
+  italic:     Buffer
+  boldItalic: Buffer
+}
+
+let _fontBuffers: FontBuffers | null = null
+
+function getFontBuffers(): FontBuffers {
+  if (!_fontBuffers) {
+    _fontBuffers = {
+      regular:    fs.readFileSync(path.join(FONT_DIR, "LiberationSans-Regular.ttf")),
+      bold:       fs.readFileSync(path.join(FONT_DIR, "LiberationSans-Bold.ttf")),
+      italic:     fs.readFileSync(path.join(FONT_DIR, "LiberationSans-Italic.ttf")),
+      boldItalic: fs.readFileSync(path.join(FONT_DIR, "LiberationSans-BoldItalic.ttf")),
+    }
+  }
+  return _fontBuffers
+}
+
+// Per-character glyph check cache (Liberation Sans coverage is static).
+// Avoids throwing exceptions on every unsupported character.
+const _glyphCache = new Map<number, boolean>()
+
+function fontHasGlyph(font: PDFFont, char: string): boolean {
+  const cp = char.codePointAt(0) ?? 0
+  if (_glyphCache.has(cp)) return _glyphCache.get(cp)!
+  try {
+    font.widthOfTextAtSize(char, 10)
+    _glyphCache.set(cp, true)
+    return true
+  } catch {
+    _glyphCache.set(cp, false)
+    return false
+  }
+}
+
+// Well-known ASCII equivalents for common characters outside Liberation Sans.
+// Liberation Sans covers far more than WinAnsi, so this list is intentionally short.
+const CHAR_FALLBACKS: Record<string, string> = {
+  "★": "*",    // ★ BLACK STAR
+  "☆": "*",    // ☆ WHITE STAR
+  "✓": "OK",   // ✓ CHECK MARK
+  "✔": "OK",   // ✔ HEAVY CHECK MARK
+  "✘": "X",    // ✘ HEAVY BALLOT X
+  "●": "o",    // ● BLACK CIRCLE
+  "○": "o",    // ○ WHITE CIRCLE
+  "■": "#",    // ■ BLACK SQUARE
+  "□": "#",    // □ WHITE SQUARE
+}
+
+/**
+ * Replace characters the embedded font cannot render.
+ * Liberation Sans covers Latin, Latin-Ext, Greek, Cyrillic, arrows, math,
+ * general punctuation, and many symbol blocks, so this mainly catches exotic
+ * scripts, emoji, and very rare Unicode.  Lost characters are shown as [?]
+ * so substantive information is never silently deleted.
+ */
+function sanitizeText(text: string, font: PDFFont): string {
+  if (!text) return text
+  let result = ""
+  for (const char of text) {
+    if (fontHasGlyph(font, char)) {
+      result += char
+    } else {
+      result += CHAR_FALLBACKS[char] ?? "[?]"
+    }
+  }
+  return result
+}
 
 // US Letter: 612 x 792 pts
 const PAGE_W = 612
@@ -51,8 +133,9 @@ function drawText(
   const color = opts.color ? rgb(...opts.color) : rgb(0.07, 0.07, 0.07)
   const x = opts.x ?? MARGIN
   const maxWidth = opts.maxWidth ?? CONTENT_W
+  const safe = sanitizeText(text, font)
 
-  const words = text.split(" ")
+  const words = safe.split(" ")
   let line = ""
   const lines: string[] = []
 
@@ -103,8 +186,8 @@ function drawMetricPair(
   value: string,
   label: string,
 ): void {
-  page.drawText(value || "—", { x, y, size: 15, font: fonts.bold, color: rgb(0.07, 0.07, 0.07) })
-  page.drawText(label, { x, y: y - 14, size: 7.5, font: fonts.regular, color: rgb(0.42, 0.44, 0.48) })
+  page.drawText(sanitizeText(value || "—", fonts.bold), { x, y, size: 15, font: fonts.bold, color: rgb(0.07, 0.07, 0.07) })
+  page.drawText(sanitizeText(label, fonts.regular), { x, y: y - 14, size: 7.5, font: fonts.regular, color: rgb(0.42, 0.44, 0.48) })
 }
 
 function drawTableHeader(
@@ -125,13 +208,14 @@ function drawTableHeader(
   })
   for (const col of cols) {
     const maxChars = Math.floor((col.w - 8) / (8 * 0.52))
-    const text = col.text.length > maxChars ? col.text.slice(0, maxChars - 1) + "…" : col.text
+    const raw  = col.text.length > maxChars ? col.text.slice(0, maxChars - 1) + "…" : col.text
+    const text = sanitizeText(raw, fonts.bold)
     page.drawText(text, { x: col.x + 4, y: y - rowH + (rowH - 8) / 2, size: 8, font: fonts.bold, color: rgb(0.22, 0.24, 0.28) })
   }
 }
 
 function wrapText(text: string, font: Font, size: number, maxWidth: number): string[] {
-  const words = (text || "").split(" ")
+  const words = sanitizeText(text || "", font).split(" ")
   const lines: string[] = []
   let line = ""
   for (const word of words) {
@@ -187,7 +271,8 @@ function drawTableDataRow(
       }
     } else {
       const maxChars = Math.floor((col.w - 8) / (9 * 0.52))
-      const text = col.text.length > maxChars ? col.text.slice(0, maxChars - 1) + "…" : col.text
+      const raw  = col.text.length > maxChars ? col.text.slice(0, maxChars - 1) + "…" : col.text
+      const text = sanitizeText(raw, fonts.regular)
       s.page.drawText(text, { x: col.x + 4, y: s.y - rowH + (rowH - 9) / 2, size: 9, font: fonts.regular, color: rgb(0.07, 0.07, 0.07) })
     }
   }
@@ -210,10 +295,10 @@ function drawPageFooter(
     thickness: 0.4,
     color: rgb(0.8, 0.82, 0.85),
   })
-  page.drawText(`Relay · Incident Report · ${orgName} · ${issueId}`, {
+  page.drawText(sanitizeText(`Relay · Incident Report · ${orgName} · ${issueId}`, fonts.regular), {
     x: MARGIN, y, size: 7, font: fonts.regular, color: rgb(0.55, 0.57, 0.6),
   })
-  page.drawText(`CONFIDENTIAL — Page ${pageNum} of ${totalPages}`, {
+  page.drawText(sanitizeText(`CONFIDENTIAL — Page ${pageNum} of ${totalPages}`, fonts.regular), {
     x: PAGE_W - MARGIN - 130, y, size: 7, font: fonts.regular, color: rgb(0.55, 0.57, 0.6),
   })
 }
@@ -336,9 +421,11 @@ async function buildPdf(
   const imageDataMap = opts?.imageDataMap ?? new Map<string, Buffer>()
 
   const doc = await PDFDocument.create()
-  const regular = await doc.embedFont(StandardFonts.Helvetica)
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold)
-  const italic = await doc.embedFont(StandardFonts.HelveticaOblique)
+  doc.registerFontkit(fontkit)
+  const fb = getFontBuffers()
+  const regular = await doc.embedFont(fb.regular)
+  const bold    = await doc.embedFont(fb.bold)
+  const italic  = await doc.embedFont(fb.italic)
   const fonts: FontSet = { regular, bold, italic }
 
   const firstAssignedEvent = issue.auditEvents.find(
@@ -417,7 +504,7 @@ async function buildPdf(
   s.page.drawRectangle({ x: 0, y: PAGE_H - 72, width: PAGE_W, height: 72, color: rgb(0.09, 0.14, 0.26) })
   s.page.drawText("RELAY", { x: MARGIN, y: PAGE_H - 32, size: 18, font: bold, color: rgb(1, 1, 1) })
   s.page.drawText("Incident Audit Report", { x: MARGIN, y: PAGE_H - 50, size: 11, font: regular, color: rgb(0.75, 0.78, 0.86) })
-  s.page.drawText(`${orgName}`, { x: MARGIN, y: PAGE_H - 64, size: 9, font: regular, color: rgb(0.6, 0.63, 0.72) })
+  s.page.drawText(sanitizeText(orgName, regular), { x: MARGIN, y: PAGE_H - 64, size: 9, font: regular, color: rgb(0.6, 0.63, 0.72) })
   s.page.drawText(`Generated: ${generatedAt}`, {
     x: PAGE_W - MARGIN - regular.widthOfTextAtSize(`Generated: ${generatedAt}`, 8),
     y: PAGE_H - 64,
@@ -484,11 +571,11 @@ async function buildPdf(
     const startY = s.y
 
     s.page.drawText(details[i][0], { x: col1X, y: startY - 8, size: 7, font: regular, color: rgb(0.42, 0.44, 0.48) })
-    s.page.drawText(details[i][1], { x: col1X, y: startY - 18, size: 9, font: bold, color: rgb(0.07, 0.07, 0.07) })
+    s.page.drawText(sanitizeText(details[i][1], bold), { x: col1X, y: startY - 18, size: 9, font: bold, color: rgb(0.07, 0.07, 0.07) })
 
     if (i + 1 < details.length) {
       s.page.drawText(details[i + 1][0], { x: col2X, y: startY - 8, size: 7, font: regular, color: rgb(0.42, 0.44, 0.48) })
-      s.page.drawText(details[i + 1][1].slice(0, 40), { x: col2X, y: startY - 18, size: 9, font: bold, color: rgb(0.07, 0.07, 0.07) })
+      s.page.drawText(sanitizeText(details[i + 1][1], bold).slice(0, 40), { x: col2X, y: startY - 18, size: 9, font: bold, color: rgb(0.07, 0.07, 0.07) })
     }
 
     s.y = startY - 32

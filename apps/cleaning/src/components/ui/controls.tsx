@@ -25,7 +25,7 @@ const BUTTON_SIZES: Record<ButtonSize, string> = {
 
 export function buttonClasses(variant: ButtonVariant = "primary", size: ButtonSize = "md", className?: string) {
   return cn(
-    "inline-flex items-center justify-center rounded-xl font-semibold transition outline-none focus-visible:ring-2 disabled:opacity-60 disabled:pointer-events-none",
+    "inline-flex items-center justify-center rounded-lg font-semibold transition outline-none focus-visible:ring-2 disabled:opacity-60 disabled:pointer-events-none",
     BUTTON_VARIANTS[variant],
     BUTTON_SIZES[size],
     className,
@@ -109,13 +109,13 @@ export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLS
 export type BadgeTone = "neutral" | "success" | "warning" | "danger" | "info" | "brand" | "purple"
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
-  neutral: "bg-slate-100 text-slate-600",
-  success: "bg-emerald-50 text-emerald-700",
-  warning: "bg-amber-50 text-amber-700",
-  danger: "bg-red-50 text-red-700",
-  info: "bg-sky-50 text-sky-700",
-  brand: "bg-teal-50 text-teal-700",
-  purple: "bg-indigo-50 text-indigo-700",
+  neutral: "bg-slate-100 text-slate-700",
+  success: "bg-emerald-100 text-emerald-800",
+  warning: "bg-amber-100 text-amber-800",
+  danger: "bg-red-100 text-red-800",
+  info: "bg-sky-100 text-sky-800",
+  brand: "bg-brand-100 text-brand-800",
+  purple: "bg-indigo-100 text-indigo-800",
 }
 
 export function StatusBadge({

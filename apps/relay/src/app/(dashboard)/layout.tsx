@@ -6,6 +6,7 @@ import { MobileNav } from "@/components/layout/mobile-nav"
 import { InstallPrompt } from "@/components/pwa/install-prompt"
 import { ImpersonationBanner } from "@/components/super-admin/impersonation-banner"
 import { DemoTourHost } from "@/components/demo/demo-tour-host"
+import { DemoAuditInit } from "@/components/demo/demo-audit-init"
 import { PushRegistration } from "@/components/native/push-registration"
 import { OfflineBanner } from "@/components/native/offline-banner"
 import { StatusBarConfig } from "@/components/native/status-bar-config"
@@ -278,6 +279,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
       </div>
 
       <InstallPrompt />
+      {session.isDemo && (
+        <DemoAuditInit organizationId={session.organizationId} />
+      )}
       {session.isDemo && !videoMode && (
         <DemoTourHost
           currentRole={session.role}

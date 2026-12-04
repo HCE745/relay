@@ -1165,10 +1165,10 @@ async function seedDemoContent(orgId: string, adminUserId: string, industryLabel
   // The 3 "featured" issues above have detailed hand-crafted audit trails.
   // Backfill minimal CREATED → ASSIGNED → STATUS_CHANGED → RESOLVED events
   // for every other issue so the audit timeline is never empty on any incident.
-  await backfillDemoAuditEvents(orgId, { skipDemoCheck: true })
+  await backfillDemoAuditEvents(orgId)
   // Add investigation fields to resolved issues that have rootCause/resolvedMethod
   // from the original seed data, so the Investigation section is populated.
-  await backfillDemoInvestigationData(orgId, { skipDemoCheck: true, limit: 5 })
+  await backfillDemoInvestigationData(orgId, { limit: 5 })
 
   // ── Demo QR codes (visible for Professional+ sessions) ───────────────────
   const firstLocId = locationIds[0]

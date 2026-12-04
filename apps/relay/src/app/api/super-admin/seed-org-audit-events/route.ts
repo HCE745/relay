@@ -56,8 +56,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   const [auditResult, investigationResult] = await Promise.all([
-    backfillDemoAuditEvents(org.id, { skipDemoCheck: true }),
-    backfillDemoInvestigationData(org.id, { skipDemoCheck: true, limit: 10 }),
+    backfillDemoAuditEvents(org.id),
+    backfillDemoInvestigationData(org.id, { limit: 10 }),
   ])
 
   return NextResponse.json({

@@ -47,10 +47,24 @@ export async function GET(
           subtasks:   { orderBy: { sortOrder: "asc" }, select: { title: true, completedAt: true } },
         },
       },
+      conversation: {
+        include: {
+          messages: {
+            where:   { isDeleted: false },
+            include: { sender: { select: { name: true, role: true } } },
+            orderBy: { createdAt: "asc" },
+          },
+        },
+      },
     },
   })
 
   if (!issue) return new NextResponse("Not Found", { status: 404 })
+
+  // Detect anonymous submission: first audit event actorType === "ANONYMOUS"
+  const isAnonymousSubmission = issue.auditEvents.some(
+    e => e.eventType === "CREATED" && e.actorType === "ANONYMOUS",
+  )
 
   // Look up verifier name if set
   let verifierName: string | null = null
@@ -73,8 +87,10 @@ export async function GET(
       : Promise.resolve(new Map<string, Buffer>()),
   ])
 
+  const chatMessages = issue.conversation?.messages ?? []
+
   const pdfBytes = await generateAuditReportPdf(
-    { ...issue, verifierName },
+    { ...issue, verifierName, isAnonymousSubmission, chatMessages },
     org?.name ?? "",
     { isDemo: org?.isDemo ?? false, includePhotos, imageDataMap },
   )

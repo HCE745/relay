@@ -282,6 +282,7 @@ type IssueForPdf = {
   suspectedRootCause: string | null
   containmentActions: string | null
   preventativeActions: string | null
+  isAnonymousSubmission?: boolean
   reportedBy: { name: string; email: string }
   assignedTo: { name: string } | null
   location: { name: string } | null
@@ -290,6 +291,7 @@ type IssueForPdf = {
   vendor: { name: string } | null
   sop: { title: string } | null
   comments: { id: string; content: string; createdAt: Date; author: { name: string }; isInternal?: boolean }[]
+  chatMessages?: { id: string; body: string; createdAt: Date; sender: { name: string; role: string } }[]
   history: { id: string; field: string; oldValue: string | null; newValue: string | null; createdAt: Date }[]
   escalations: { id: string; fromLevel: number; toLevel: number; reason: string | null; createdAt: Date }[]
   attachments?: { id: string; filename: string; mimeType: string; size: number; createdAt: Date; url?: string }[]
@@ -455,7 +457,7 @@ async function buildPdf(
   const col2X = MARGIN + CONTENT_W / 2 + 8
 
   const details: [string, string][] = [
-    ["Reported By", issue.reportedBy.name],
+    ["Reported By", issue.isAnonymousSubmission ? "(anonymous)" : issue.reportedBy.name],
     ["Assigned To", issue.assignedTo?.name ?? "Unassigned"],
     ["Submitted", fmtTs(issue.createdAt)],
     ["Location", issue.location?.name ?? "—"],
@@ -659,6 +661,39 @@ async function buildPdf(
         { text: noteType,                              x: colXs[2], w: typeColW   },
         { text: c.content,                             x: colXs[3], w: textColW, wrap: true },
       ], baseRowH)
+    }
+    s.y -= 4
+  }
+
+  // ── Team Communications (Incident Chat) ─────────────────────────────────
+  const chatMessages = issue.chatMessages ?? []
+  if (chatMessages.length > 0) {
+    s = drawSectionHeader(s, doc, fonts, "Team Communications")
+
+    const senderColW = 110
+    const dateColW2  = 120
+    const bodyColW   = CONTENT_W - senderColW - dateColW2
+    const cColXs     = [MARGIN, MARGIN + senderColW, MARGIN + senderColW + dateColW2]
+    const cBaseH     = 18
+
+    s = ensureSpace(s, doc, cBaseH + 4)
+    drawTableHeader(
+      s.page, fonts,
+      [
+        { text: "Sender",  x: cColXs[0], w: senderColW },
+        { text: "Date",    x: cColXs[1], w: dateColW2  },
+        { text: "Message", x: cColXs[2], w: bodyColW   },
+      ],
+      s.y, cBaseH,
+    )
+    s.y -= cBaseH
+
+    for (const msg of chatMessages) {
+      s = drawTableDataRow(s, doc, fonts, [
+        { text: `${msg.sender.name} (${msg.sender.role.toLowerCase()})`, x: cColXs[0], w: senderColW },
+        { text: fmtTs(msg.createdAt),                                     x: cColXs[1], w: dateColW2  },
+        { text: msg.body,                                                  x: cColXs[2], w: bodyColW, wrap: true },
+      ], cBaseH)
     }
     s.y -= 4
   }

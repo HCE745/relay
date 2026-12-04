@@ -90,10 +90,24 @@ export default async function AuditReportPage({ params }: { params: Promise<{ id
           subtasks:   { orderBy: { sortOrder: "asc" }, select: { title: true, completedAt: true } },
         },
       },
+      conversation: {
+        include: {
+          messages: {
+            where:   { isDeleted: false },
+            include: { sender: { select: { name: true, role: true } } },
+            orderBy: { createdAt: "asc" },
+          },
+        },
+      },
     },
   })
 
   if (!issue) notFound()
+
+  // Detect anonymous submission: first audit event actorType === "ANONYMOUS"
+  const isAnonymousSubmission = issue.auditEvents.some(
+    e => e.eventType === "CREATED" && e.actorType === "ANONYMOUS",
+  )
 
   const [org, verifier] = await Promise.all([
     prisma.organization.findUnique({ where: { id: session.organizationId }, select: { name: true } }),
@@ -243,7 +257,7 @@ export default async function AuditReportPage({ params }: { params: Promise<{ id
         <h2>Incident Details</h2>
         <div className="meta-grid">
           <div className="meta-cell"><div className="label">Category</div><div className="value">{ISSUE_CATEGORY[issue.category as keyof typeof ISSUE_CATEGORY] ?? issue.category}</div></div>
-          <div className="meta-cell"><div className="label">Reported by</div><div className="value">{issue.reportedBy.name}</div></div>
+          <div className="meta-cell"><div className="label">Reported by</div><div className="value">{isAnonymousSubmission ? "(anonymous)" : issue.reportedBy.name}</div></div>
           <div className="meta-cell"><div className="label">Submitted</div><div className="value">{fmtTs(issue.createdAt)}</div></div>
           <div className="meta-cell"><div className="label">Assigned to</div><div className="value">{issue.assignedTo?.name ?? "Unassigned"}</div></div>
           {issue.location && <div className="meta-cell"><div className="label">Location</div><div className="value">{issue.location.name}</div></div>}
@@ -387,6 +401,31 @@ export default async function AuditReportPage({ params }: { params: Promise<{ id
                     <td>{fmtTs(c.createdAt)}</td>
                     <td>{c.isInternal ? "Internal" : "Public"}</td>
                     <td style={{ whiteSpace: "pre-wrap" }}>{c.content}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+
+        {/* Team Communications */}
+        {issue.conversation && issue.conversation.messages.length > 0 && (
+          <>
+            <h2>Team Communications</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th style={{ width: "22%" }}>Sender</th>
+                  <th style={{ width: "22%" }}>Date</th>
+                  <th>Message</th>
+                </tr>
+              </thead>
+              <tbody>
+                {issue.conversation.messages.map(msg => (
+                  <tr key={msg.id}>
+                    <td>{msg.sender.name} <span style={{ color: "#6b7280", fontSize: 11 }}>({msg.sender.role.toLowerCase()})</span></td>
+                    <td>{fmtTs(msg.createdAt)}</td>
+                    <td style={{ whiteSpace: "pre-wrap" }}>{msg.body}</td>
                   </tr>
                 ))}
               </tbody>

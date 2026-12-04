@@ -178,16 +178,69 @@ function drawLabel(state: PageState, fonts: FontSet, label: string): PageState {
   return drawText(state, label, fonts, { size: 8, color: [0.42, 0.44, 0.48] })
 }
 
-function drawMetricPair(
-  page: PDFPage,
+// Metrics grid constants
+const METRIC_COLS      = 3
+const METRIC_VALUE_SZ  = 15
+const METRIC_LABEL_SZ  = 7.5
+const METRIC_ROW_H     = 38   // value(15) + gap(4) + label(7.5) + bottom-pad(11.5)
+const METRIC_TOP_PAD   = 12   // gap between section-header and first value
+const METRIC_BTM_PAD   = 12   // gap below last row before next section
+
+/**
+ * Renders metrics in a 3-column grid.
+ *
+ * Uses the same coordinate convention as drawText: s.y is the top of the
+ * reserved area, text baselines are s.y - offset.  This avoids the
+ * coordinate-mismatch that caused metric values to render over the section
+ * heading when drawMetricPair passed s.y directly as the PDF baseline.
+ */
+function drawMetricsGrid(
+  state: PageState,
+  doc: PDFDocument,
   fonts: FontSet,
-  x: number,
-  y: number,
-  value: string,
-  label: string,
-): void {
-  page.drawText(sanitizeText(value || "—", fonts.bold), { x, y, size: 15, font: fonts.bold, color: rgb(0.07, 0.07, 0.07) })
-  page.drawText(sanitizeText(label, fonts.regular), { x, y: y - 14, size: 7.5, font: fonts.regular, color: rgb(0.42, 0.44, 0.48) })
+  pairs: [string, string][],
+): PageState {
+  if (pairs.length === 0) return state
+
+  const rows    = Math.ceil(pairs.length / METRIC_COLS)
+  const totalH  = METRIC_TOP_PAD + rows * METRIC_ROW_H + METRIC_BTM_PAD
+  const colW    = CONTENT_W / METRIC_COLS
+
+  let s = ensureSpace(state, doc, totalH)
+
+  for (let i = 0; i < pairs.length; i++) {
+    const col = i % METRIC_COLS
+    const row = Math.floor(i / METRIC_COLS)
+    const x = MARGIN + col * colW
+
+    // itemTop is the top edge of this metric item
+    const itemTop = s.y - METRIC_TOP_PAD - row * METRIC_ROW_H
+
+    // Value — baseline at itemTop - METRIC_VALUE_SZ (consistent with drawText)
+    const valueSafe = sanitizeText(pairs[i][0] || "—", fonts.bold)
+    s.page.drawText(valueSafe, {
+      x,
+      y: itemTop - METRIC_VALUE_SZ,
+      size: METRIC_VALUE_SZ,
+      font: fonts.bold,
+      color: rgb(0.07, 0.07, 0.07),
+    })
+
+    // Label — below value with 4pt gap; wraps inside column
+    const labelLines = wrapText(pairs[i][1], fonts.regular, METRIC_LABEL_SZ, colW - 10)
+    for (let li = 0; li < labelLines.length; li++) {
+      s.page.drawText(labelLines[li], {
+        x,
+        y: itemTop - METRIC_VALUE_SZ - 4 - li * (METRIC_LABEL_SZ + 2),
+        size: METRIC_LABEL_SZ,
+        font: fonts.regular,
+        color: rgb(0.42, 0.44, 0.48),
+      })
+    }
+  }
+
+  s.y -= totalH
+  return s
 }
 
 function drawTableHeader(
@@ -265,7 +318,8 @@ function drawTableDataRow(
       const lines = wrapText(col.text, fonts.regular, 9, col.w - 8)
       let ly = s.y - 10
       for (const line of lines) {
-        if (ly - 9 < s.y - rowH + 2) break
+        // Stop before the text descender exits the row (ly is baseline; ~2pt below is the descender)
+        if (ly < s.y - rowH + 2) break
         s.page.drawText(line, { x: col.x + 4, y: ly, size: 9, font: fonts.regular, color: rgb(0.07, 0.07, 0.07) })
         ly -= 12
       }
@@ -566,16 +620,22 @@ async function buildPdf(
     ] : []),
   ]
 
+  // Max chars that fit in one detail column without overflowing into the adjacent column
+  const detailColW    = CONTENT_W / 2 - 8
+  const detailMaxCh   = Math.floor(detailColW / (9 * 0.52))
+
   for (let i = 0; i < details.length; i += 2) {
     s = ensureSpace(s, doc, 32)
     const startY = s.y
 
-    s.page.drawText(details[i][0], { x: col1X, y: startY - 8, size: 7, font: regular, color: rgb(0.42, 0.44, 0.48) })
-    s.page.drawText(sanitizeText(details[i][1], bold), { x: col1X, y: startY - 18, size: 9, font: bold, color: rgb(0.07, 0.07, 0.07) })
+    const v0 = sanitizeText(details[i][1], bold).slice(0, detailMaxCh)
+    s.page.drawText(details[i][0], { x: col1X, y: startY - 8,  size: 7, font: regular, color: rgb(0.42, 0.44, 0.48) })
+    s.page.drawText(v0,            { x: col1X, y: startY - 18, size: 9, font: bold,    color: rgb(0.07, 0.07, 0.07) })
 
     if (i + 1 < details.length) {
-      s.page.drawText(details[i + 1][0], { x: col2X, y: startY - 8, size: 7, font: regular, color: rgb(0.42, 0.44, 0.48) })
-      s.page.drawText(sanitizeText(details[i + 1][1], bold).slice(0, 40), { x: col2X, y: startY - 18, size: 9, font: bold, color: rgb(0.07, 0.07, 0.07) })
+      const v1 = sanitizeText(details[i + 1][1], bold).slice(0, detailMaxCh)
+      s.page.drawText(details[i + 1][0], { x: col2X, y: startY - 8,  size: 7, font: regular, color: rgb(0.42, 0.44, 0.48) })
+      s.page.drawText(v1,                { x: col2X, y: startY - 18, size: 9, font: bold,    color: rgb(0.07, 0.07, 0.07) })
     }
 
     s.y = startY - 32
@@ -590,7 +650,6 @@ async function buildPdf(
 
   // ── Response Metrics ────────────────────────────────────────────────────────
   s = drawSectionHeader(s, doc, fonts, "Response Metrics")
-  s = ensureSpace(s, doc, 50)
 
   const metricPairs: [string, string][] = [
     [String(metrics.timeToAcknowledgment ?? "—"), "Time to Acknowledgment"],
@@ -600,11 +659,7 @@ async function buildPdf(
     [String(metrics.escalationCount ?? "0"), "Escalations"],
     [String(reopeningCount), "Reopenings"],
   ]
-  const metricCellW = CONTENT_W / metricPairs.length
-  for (let i = 0; i < metricPairs.length; i++) {
-    drawMetricPair(s.page, fonts, MARGIN + i * metricCellW, s.y, metricPairs[i][0], metricPairs[i][1])
-  }
-  s.y -= 46
+  s = drawMetricsGrid(s, doc, fonts, metricPairs)
 
   // ── Investigation & Root Cause ────────────────────────────────────────────────
   s = drawSectionHeader(s, doc, fonts, "Investigation & Root Cause")
@@ -670,7 +725,7 @@ async function buildPdf(
       }
       if (asgn.subtasks.length > 0) {
         for (const sub of asgn.subtasks) {
-          const done = sub.completedAt ? "✓" : "○"
+          const done = sub.completedAt ? "[+]" : "[ ]"
           s = drawText(s, `  ${done} ${sub.title}`, fonts, { size: 8, color: sub.completedAt ? [0.22, 0.6, 0.22] : [0.22, 0.24, 0.28] })
         }
       }
@@ -685,8 +740,13 @@ async function buildPdf(
     s = drawText(s, "No audit events recorded.", fonts, { size: 9, italic: true, color: [0.55, 0.57, 0.6] })
   } else {
     for (const entry of timeline) {
-      const needH = 36 + (entry.prev || entry.next ? 12 : 0)
-      s = ensureSpace(s, doc, needH)
+      // Calculate actual height: label(13) + description lines + optional change + meta(10) + gap(6)
+      const descLines  = estimateWrappedLines(entry.description, fonts.regular, 8, CONTENT_W - 16)
+      const changeLines = (entry.prev || entry.next)
+        ? estimateWrappedLines(`${entry.prev ?? "—"} → ${entry.next ?? "—"}`, fonts.regular, 7.5, CONTENT_W - 16)
+        : 0
+      const needH = 13 + descLines * 11 + changeLines * 11 + 10 + 6
+      s = ensureSpace(s, doc, Math.max(needH, 36))
       s.page.drawLine({
         start: { x: MARGIN + 4, y: s.y },
         end: { x: MARGIN + 4, y: s.y - (needH - 6) },

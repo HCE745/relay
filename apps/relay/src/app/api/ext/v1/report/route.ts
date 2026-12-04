@@ -29,6 +29,7 @@ import { getIP } from "@/lib/ratelimit"
 import { autoRouteIssue } from "@/lib/routing"
 import { dispatchNotificationRules, parseNotificationRules } from "@/lib/notification-rules"
 import { sendPushNotification } from "@/lib/push-notifications"
+import { writeAuditEvent } from "@/lib/issue-audit"
 
 const VALID_CATEGORIES = [
   "INJURY", "EQUIPMENT_BREAKDOWN", "MAINTENANCE", "SAFETY", "SUPPLY_SHORTAGE",
@@ -295,6 +296,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Failed to create issue" }, { status: 500 })
   }
 
+  // Audit trail: record issue creation by external device (fire-and-forget)
+  writeAuditEvent({
+    issueId:        issue.id,
+    organizationId: device.organizationId,
+    eventType:      "CREATED",
+    actorName:      device.name,
+    actorType:      "SYSTEM",
+    description:    `Incident reported by external device: ${device.name}`,
+    newValue:       title,
+  }).catch(() => {/* non-critical */})
+
   // Update heartbeat and last IP address (fire-and-forget — don't block response)
   prisma.externalDevice.update({
     where: { id: device.id },
@@ -316,6 +328,17 @@ export async function POST(req: NextRequest) {
           where: { id: issue.id },
           data:  { assignedToId: routing.userId },
         })
+        writeAuditEvent({
+          issueId:        issue.id,
+          organizationId: device.organizationId,
+          eventType:      routing.ruleName ? "ROUTED" : "ASSIGNED",
+          actorName:      "System",
+          actorType:      "SYSTEM",
+          description:    routing.ruleName
+            ? `Auto-routed via rule "${routing.ruleName}"`
+            : "Assigned to on-call responder",
+          newValue:       routing.userId,
+        }).catch(() => {/* non-critical */})
         await prisma.notification.create({
           data: {
             userId:         routing.userId,

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { autoRouteIssue } from "@/lib/routing"
 import { put } from "@vercel/blob"
 import { checkLimit, getIP, limiters } from "@/lib/ratelimit"
+import { writeAuditEvent } from "@/lib/issue-audit"
 
 export async function POST(
   req: NextRequest,
@@ -245,6 +246,29 @@ export async function POST(
           changedById: orgAdmin.id,
         },
       })
+
+      // Audit trail: record submission and assignment
+      const submitterName = [reporterName, reporterEmail].filter(Boolean).join(" / ") || "Anonymous"
+      writeAuditEvent({
+        issueId: issue.id,
+        organizationId: qrCode.organizationId,
+        eventType: "CREATED",
+        actorName: submitterName,
+        actorType: "ANONYMOUS",
+        description: `Incident submitted via QR code: ${qrCode.name}`,
+        newValue: title,
+      }).catch(() => {/* non-critical */})
+      if (assignedUserId) {
+        writeAuditEvent({
+          issueId: issue.id,
+          organizationId: qrCode.organizationId,
+          eventType: "ROUTED",
+          actorName: "System",
+          actorType: "SYSTEM",
+          description: `Auto-assigned via QR code: ${qrCode.name}`,
+          newValue: assignedUserId,
+        }).catch(() => {/* non-critical */})
+      }
 
       if (assignedUserId) {
         await prisma.notification.create({

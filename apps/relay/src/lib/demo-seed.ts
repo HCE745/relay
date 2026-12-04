@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs"
 import { INDUSTRY_TEMPLATES, getTemplate } from "./industry-templates"
 import { EMPLOYEE_TYPE_PRESETS } from "./employee-type-presets"
 import { setWorkforceCommsPlanFlags } from "./workforce-comms"
+import { backfillDemoAuditEvents, backfillDemoInvestigationData } from "./audit-event-backfill"
 
 export const DEFAULT_INDUSTRY = "Manufacturing"
 const DEMO_SLUG_PREFIX        = "demo-"
@@ -1159,6 +1160,15 @@ async function seedDemoContent(orgId: string, adminUserId: string, industryLabel
       ],
     })
   }
+
+  // ── Audit events + investigation data for all remaining issues ───────────
+  // The 3 "featured" issues above have detailed hand-crafted audit trails.
+  // Backfill minimal CREATED → ASSIGNED → STATUS_CHANGED → RESOLVED events
+  // for every other issue so the audit timeline is never empty on any incident.
+  await backfillDemoAuditEvents(orgId, { skipDemoCheck: true })
+  // Add investigation fields to resolved issues that have rootCause/resolvedMethod
+  // from the original seed data, so the Investigation section is populated.
+  await backfillDemoInvestigationData(orgId, { skipDemoCheck: true, limit: 5 })
 
   // ── Demo QR codes (visible for Professional+ sessions) ───────────────────
   const firstLocId = locationIds[0]

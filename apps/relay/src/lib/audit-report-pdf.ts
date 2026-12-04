@@ -34,6 +34,12 @@ function ensureSpace(state: PageState, doc: PDFDocument, needed: number): PageSt
   return state
 }
 
+/** Format a Date as "MMM d, yyyy h:mm aa UTC". */
+function fmtTs(d: Date | string | null | undefined): string {
+  if (!d) return "—"
+  return format(new Date(d), "PPp") + " UTC"
+}
+
 function drawText(
   state: PageState,
   text: string,
@@ -46,7 +52,6 @@ function drawText(
   const x = opts.x ?? MARGIN
   const maxWidth = opts.maxWidth ?? CONTENT_W
 
-  // Word-wrap
   const words = text.split(" ")
   let line = ""
   const lines: string[] = []
@@ -98,11 +103,10 @@ function drawMetricPair(
   value: string,
   label: string,
 ): void {
-  page.drawText(value || "—", { x, y, size: 16, font: fonts.bold, color: rgb(0.07, 0.07, 0.07) })
-  page.drawText(label, { x, y: y - 15, size: 8, font: fonts.regular, color: rgb(0.42, 0.44, 0.48) })
+  page.drawText(value || "—", { x, y, size: 15, font: fonts.bold, color: rgb(0.07, 0.07, 0.07) })
+  page.drawText(label, { x, y: y - 14, size: 7.5, font: fonts.regular, color: rgb(0.42, 0.44, 0.48) })
 }
 
-/** Draw a table header row. */
 function drawTableHeader(
   page: PDFPage,
   fonts: FontSet,
@@ -126,7 +130,27 @@ function drawTableHeader(
   }
 }
 
-/** Draw a data row; returns the row height used. */
+function wrapText(text: string, font: Font, size: number, maxWidth: number): string[] {
+  const words = (text || "").split(" ")
+  const lines: string[] = []
+  let line = ""
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word
+    if (font.widthOfTextAtSize(test, size) > maxWidth && line) {
+      lines.push(line)
+      line = word
+    } else {
+      line = test
+    }
+  }
+  if (line) lines.push(line)
+  return lines
+}
+
+function estimateWrappedLines(text: string, font: Font, size: number, maxWidth: number): number {
+  return wrapText(text, font, size, maxWidth).length
+}
+
 function drawTableDataRow(
   state: PageState,
   doc: PDFDocument,
@@ -134,7 +158,6 @@ function drawTableDataRow(
   cols: { text: string; x: number; w: number; wrap?: boolean }[],
   baseRowH: number,
 ): PageState {
-  // Compute actual height needed (word-wrap the wrap columns)
   let maxLines = 1
   for (const col of cols) {
     if (!col.wrap) continue
@@ -155,7 +178,6 @@ function drawTableDataRow(
 
   for (const col of cols) {
     if (col.wrap) {
-      // Word-wrap into the cell
       const lines = wrapText(col.text, fonts.regular, 9, col.w - 8)
       let ly = s.y - 10
       for (const line of lines) {
@@ -171,27 +193,6 @@ function drawTableDataRow(
   }
 
   return { page: s.page, y: s.y - rowH }
-}
-
-function wrapText(text: string, font: Font, size: number, maxWidth: number): string[] {
-  const words = (text || "").split(" ")
-  const lines: string[] = []
-  let line = ""
-  for (const word of words) {
-    const test = line ? `${line} ${word}` : word
-    if (font.widthOfTextAtSize(test, size) > maxWidth && line) {
-      lines.push(line)
-      line = word
-    } else {
-      line = test
-    }
-  }
-  if (line) lines.push(line)
-  return lines
-}
-
-function estimateWrappedLines(text: string, font: Font, size: number, maxWidth: number): number {
-  return wrapText(text, font, size, maxWidth).length
 }
 
 function drawPageFooter(
@@ -217,60 +218,121 @@ function drawPageFooter(
   })
 }
 
+/** Compute cumulative open duration in ms, correctly accounting for reopened periods. */
+function computeAdjustedOpenDurationMs(
+  createdAt: Date,
+  resolvedAt: Date | null,
+  auditEvents: { eventType: string; createdAt: Date }[],
+): number {
+  const relevant = [...auditEvents]
+    .filter(e => e.eventType === "RESOLVED" || e.eventType === "REOPENED")
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+
+  if (relevant.length === 0) {
+    return (resolvedAt ?? new Date()).getTime() - createdAt.getTime()
+  }
+
+  let total = 0
+  let openSince = createdAt.getTime()
+  let closed = false
+
+  for (const e of relevant) {
+    const ts = new Date(e.createdAt).getTime()
+    if (e.eventType === "RESOLVED" && !closed) {
+      total += ts - openSince
+      closed = true
+    } else if (e.eventType === "REOPENED" && closed) {
+      openSince = ts
+      closed = false
+    }
+  }
+  if (!closed) {
+    total += (resolvedAt ?? new Date()).getTime() - openSince
+  }
+  return total
+}
+
+function fmtDurationMs(ms: number): string {
+  const s = Math.round(ms / 1000)
+  if (s < 60)    return `${s}s`
+  if (s < 3600)  return `${Math.floor(s / 60)}m ${s % 60}s`
+  if (s < 86400) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
+  return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h`
+}
+
+type IssueForPdf = {
+  id: string
+  title: string
+  status: string
+  priority: string
+  category: string
+  description: string | null
+  createdAt: Date
+  acknowledgedAt: Date | null
+  lastEscalatedAt: Date | null
+  resolvedAt: Date | null
+  verifiedAt: Date | null
+  verificationNote: string | null
+  verifiedById: string | null
+  verifierName?: string | null
+  escalationLevel: number
+  isEscalated: boolean
+  circumstancesDescription: string | null
+  contributingFactors: string | null
+  suspectedRootCause: string | null
+  containmentActions: string | null
+  preventativeActions: string | null
+  reportedBy: { name: string; email: string }
+  assignedTo: { name: string } | null
+  location: { name: string } | null
+  department: { name: string } | null
+  asset: { name: string } | null
+  vendor: { name: string } | null
+  sop: { title: string } | null
+  comments: { id: string; content: string; createdAt: Date; author: { name: string }; isInternal?: boolean }[]
+  history: { id: string; field: string; oldValue: string | null; newValue: string | null; createdAt: Date }[]
+  escalations: { id: string; fromLevel: number; toLevel: number; reason: string | null; createdAt: Date }[]
+  attachments?: { id: string; filename: string; mimeType: string; size: number; createdAt: Date; url?: string }[]
+  assignments?: {
+    id: string
+    title: string
+    description: string | null
+    status: string
+    dueDate: Date | null
+    completedAt: Date | null
+    notes: string | null
+    assignee: { name: string }
+    assignedBy: { name: string }
+    subtasks: { title: string; completedAt: Date | null }[]
+  }[]
+  auditEvents: {
+    id: string
+    eventType: string
+    description: string
+    actorName: string | null
+    actorType?: string
+    previousValue: string | null
+    newValue: string | null
+    createdAt: Date
+  }[]
+}
+
 export async function generateAuditReportPdf(
-  issue: Parameters<typeof buildPdf>[0],
+  issue: IssueForPdf,
   orgName: string,
-  opts?: { isDemo?: boolean },
+  opts?: { isDemo?: boolean; includePhotos?: boolean; imageDataMap?: Map<string, Buffer> },
 ): Promise<Uint8Array> {
   return buildPdf(issue, orgName, opts)
 }
 
 async function buildPdf(
-  issue: {
-    id: string
-    title: string
-    status: string
-    priority: string
-    category: string
-    description: string | null
-    createdAt: Date
-    acknowledgedAt: Date | null
-    lastEscalatedAt: Date | null
-    resolvedAt: Date | null
-    verifiedAt: Date | null
-    verificationNote: string | null
-    escalationLevel: number
-    isEscalated: boolean
-    circumstancesDescription: string | null
-    contributingFactors: string | null
-    suspectedRootCause: string | null
-    containmentActions: string | null
-    preventativeActions: string | null
-    reportedBy: { name: string; email: string }
-    assignedTo: { name: string } | null
-    location: { name: string } | null
-    department: { name: string } | null
-    asset: { name: string } | null
-    vendor: { name: string } | null
-    sop: { title: string } | null
-    comments: { id: string; content: string; createdAt: Date; author: { name: string } }[]
-    history: { id: string; field: string; oldValue: string | null; newValue: string | null; createdAt: Date }[]
-    escalations: { id: string; fromLevel: number; toLevel: number; reason: string | null; createdAt: Date }[]
-    attachments?: { id: string; filename: string; mimeType: string; size: number; createdAt: Date }[]
-    auditEvents: {
-      id: string
-      eventType: string
-      description: string
-      actorName: string | null
-      previousValue: string | null
-      newValue: string | null
-      createdAt: Date
-    }[]
-  },
+  issue: IssueForPdf,
   orgName: string,
-  opts?: { isDemo?: boolean },
+  opts?: { isDemo?: boolean; includePhotos?: boolean; imageDataMap?: Map<string, Buffer> },
 ): Promise<Uint8Array> {
   const isDemo = opts?.isDemo ?? false
+  const imageDataMap = opts?.imageDataMap ?? new Map<string, Buffer>()
+
   const doc = await PDFDocument.create()
   const regular = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
@@ -300,8 +362,15 @@ async function buildPdf(
     ? new Date(finalResolutionEvent.createdAt)
     : issue.resolvedAt
 
+  // Accurate open duration accounting for reopening periods
+  const adjustedOpenMs = computeAdjustedOpenDurationMs(
+    new Date(issue.createdAt),
+    finalResolvedAt,
+    issue.auditEvents.map(e => ({ eventType: e.eventType, createdAt: new Date(e.createdAt) })),
+  )
+
   const metrics = computeResponseMetrics({
-    createdAt: issue.createdAt,
+    createdAt: new Date(issue.createdAt),
     acknowledgedAt,
     assignedAt,
     escalatedAt: issue.lastEscalatedAt,
@@ -312,7 +381,15 @@ async function buildPdf(
     overdueActions: 0,
   })
 
-  type TimelineRow = { ts: Date; label: string; description: string; actor?: string | null }
+  type TimelineRow = {
+    ts: Date
+    label: string
+    description: string
+    actor?: string | null
+    actorType?: string
+    prev?: string | null
+    next?: string | null
+  }
   const timeline: TimelineRow[] =
     issue.auditEvents.length > 0
       ? issue.auditEvents.map(e => ({
@@ -320,6 +397,9 @@ async function buildPdf(
           label: auditEventLabel(e.eventType),
           description: e.description,
           actor: e.actorName,
+          actorType: e.actorType,
+          prev: e.previousValue,
+          next: e.newValue,
         }))
       : issue.history.map(h => ({
           ts: new Date(h.createdAt),
@@ -329,7 +409,7 @@ async function buildPdf(
 
   // ── PAGE 1: Cover / Summary ─────────────────────────────────────────────────
   let s = newState(doc)
-  const generatedAt = format(new Date(), "PPpp")
+  const generatedAt = fmtTs(new Date())
 
   // Header band
   s.page.drawRectangle({ x: 0, y: PAGE_H - 72, width: PAGE_W, height: 72, color: rgb(0.09, 0.14, 0.26) })
@@ -346,7 +426,6 @@ async function buildPdf(
 
   s.y = PAGE_H - 72 - 20
 
-  // Demo data notice: clearly labels the report as demonstration-only content
   if (isDemo) {
     s.page.drawRectangle({ x: 0, y: s.y - 18, width: PAGE_W, height: 18, color: rgb(1, 0.95, 0.80) })
     const demoLabel = "DEMONSTRATION DATA — This report contains synthetic sample data generated for demonstration purposes only."
@@ -354,11 +433,9 @@ async function buildPdf(
     s.y -= 26
   }
 
-  // Incident title
   s = drawText(s, issue.title, fonts, { size: 16, bold: true })
   s.y -= 2
 
-  // Status badges (text)
   const statusLabel = ISSUE_STATUS[issue.status as keyof typeof ISSUE_STATUS] ?? issue.status
   const priorityLabel = ISSUE_PRIORITY[issue.priority as keyof typeof ISSUE_PRIORITY] ?? issue.priority
   const categoryLabel = ISSUE_CATEGORY[issue.category as keyof typeof ISSUE_CATEGORY] ?? issue.category
@@ -374,34 +451,39 @@ async function buildPdf(
   // ── Incident Details ────────────────────────────────────────────────────────
   s = drawSectionHeader(s, doc, fonts, "Incident Details")
 
-  // 2-column grid
   const col1X = MARGIN
   const col2X = MARGIN + CONTENT_W / 2 + 8
-  const colW = CONTENT_W / 2 - 8
 
   const details: [string, string][] = [
     ["Reported By", issue.reportedBy.name],
     ["Assigned To", issue.assignedTo?.name ?? "Unassigned"],
-    ["Submitted", format(new Date(issue.createdAt), "PPp")],
+    ["Submitted", fmtTs(issue.createdAt)],
     ["Location", issue.location?.name ?? "—"],
     ["Department", issue.department?.name ?? "—"],
     ["Asset / Equipment", issue.asset?.name ?? "—"],
     ["Vendor / Contractor", issue.vendor?.name ?? "—"],
     ["SOP Reference", issue.sop?.title ?? "—"],
-    ...(issue.resolvedAt ? [["Initial Resolution", format(new Date(issue.resolvedAt), "PPp")] as [string, string]] : []),
-    ...(wasReopened && finalResolvedAt ? [["Final Resolution", format(new Date(finalResolvedAt), "PPp")] as [string, string]] : []),
-    ...(issue.verifiedAt ? [["Verified", format(new Date(issue.verifiedAt), "PPp")] as [string, string]] : []),
+    ...(issue.resolvedAt ? [
+      [wasReopened ? "Initial Resolution" : "Resolved", fmtTs(issue.resolvedAt)] as [string, string],
+    ] : []),
+    ...(wasReopened && finalResolvedAt ? [
+      ["Final Resolution", fmtTs(finalResolvedAt)] as [string, string],
+    ] : []),
+    ...(issue.verifiedAt ? [
+      ["Verified", fmtTs(issue.verifiedAt)] as [string, string],
+    ] : []),
+    ...(issue.verifierName ? [
+      ["Verified By", issue.verifierName] as [string, string],
+    ] : []),
   ]
 
   for (let i = 0; i < details.length; i += 2) {
     s = ensureSpace(s, doc, 32)
     const startY = s.y
 
-    // col 1
     s.page.drawText(details[i][0], { x: col1X, y: startY - 8, size: 7, font: regular, color: rgb(0.42, 0.44, 0.48) })
     s.page.drawText(details[i][1], { x: col1X, y: startY - 18, size: 9, font: bold, color: rgb(0.07, 0.07, 0.07) })
 
-    // col 2
     if (i + 1 < details.length) {
       s.page.drawText(details[i + 1][0], { x: col2X, y: startY - 8, size: 7, font: regular, color: rgb(0.42, 0.44, 0.48) })
       s.page.drawText(details[i + 1][1].slice(0, 40), { x: col2X, y: startY - 18, size: 9, font: bold, color: rgb(0.07, 0.07, 0.07) })
@@ -410,7 +492,6 @@ async function buildPdf(
     s.y = startY - 32
   }
 
-  // Description
   if (issue.description) {
     s = ensureSpace(s, doc, 20)
     s = drawLabel(s, fonts, "Description")
@@ -425,8 +506,8 @@ async function buildPdf(
   const metricPairs: [string, string][] = [
     [String(metrics.timeToAcknowledgment ?? "—"), "Time to Acknowledgment"],
     [String(metrics.timeToAssignment ?? "—"), "Time to Assignment"],
-    [String(metrics.timeToResolution ?? "—"), wasReopened ? "Time to Final Resolution" : "Time to Resolution"],
-    [String(metrics.totalOpenDuration ?? "—"), "Total Open Duration"],
+    [wasReopened ? fmtDurationMs(adjustedOpenMs) : String(metrics.timeToResolution ?? "—"), wasReopened ? "Total Active Duration" : "Time to Resolution"],
+    [String(metrics.totalOpenDuration ?? "—"), "Calendar Open Duration"],
     [String(metrics.escalationCount ?? "0"), "Escalations"],
     [String(reopeningCount), "Reopenings"],
   ]
@@ -436,7 +517,9 @@ async function buildPdf(
   }
   s.y -= 46
 
-  // ── Investigation ────────────────────────────────────────────────────────────
+  // ── Investigation & Root Cause ────────────────────────────────────────────────
+  s = drawSectionHeader(s, doc, fonts, "Investigation & Root Cause")
+
   const hasInvestigation = !!(
     issue.circumstancesDescription ||
     issue.contributingFactors ||
@@ -447,8 +530,6 @@ async function buildPdf(
   )
 
   if (hasInvestigation) {
-    s = drawSectionHeader(s, doc, fonts, "Investigation & Root Cause")
-
     const fields: [string, string | null][] = [
       ["Circumstances", issue.circumstancesDescription],
       ["Contributing Factors", issue.contributingFactors],
@@ -465,7 +546,6 @@ async function buildPdf(
       s.y -= 8
     }
   } else {
-    s = drawSectionHeader(s, doc, fonts, "Investigation & Root Cause")
     s = drawText(s, "Not recorded.", fonts, { size: 9, italic: true, color: [0.55, 0.57, 0.6] })
   }
 
@@ -474,11 +554,38 @@ async function buildPdf(
     s = drawSectionHeader(s, doc, fonts, "Escalation History")
     for (const esc of issue.escalations) {
       s = ensureSpace(s, doc, 28)
-      s = drawText(s, `L${esc.fromLevel} → L${esc.toLevel} — ${format(new Date(esc.createdAt), "PPp")}`, fonts, { size: 9, bold: true })
+      s = drawText(s, `L${esc.fromLevel} → L${esc.toLevel} — ${fmtTs(esc.createdAt)}`, fonts, { size: 9, bold: true })
       if (esc.reason) {
         s = drawText(s, esc.reason, fonts, { size: 9, maxWidth: CONTENT_W })
       }
       s.y -= 4
+    }
+  }
+
+  // ── Linked Work Orders ───────────────────────────────────────────────────────
+  const assignments = issue.assignments ?? []
+  if (assignments.length > 0) {
+    s = drawSectionHeader(s, doc, fonts, "Linked Work Orders")
+
+    for (const asgn of assignments) {
+      s = ensureSpace(s, doc, 44)
+      const statusBadge = asgn.status.replace(/_/g, " ")
+      const completedStr = asgn.completedAt ? `Completed ${fmtTs(asgn.completedAt)}` : (asgn.dueDate ? `Due ${fmtTs(asgn.dueDate)}` : "No due date")
+      s = drawText(s, `${asgn.title} [${statusBadge.toUpperCase()}]`, fonts, { size: 9, bold: true })
+      s = drawText(s, `Assigned to: ${asgn.assignee.name} · By: ${asgn.assignedBy.name} · ${completedStr}`, fonts, { size: 8, color: [0.42, 0.44, 0.48] })
+      if (asgn.description) {
+        s = drawText(s, asgn.description, fonts, { size: 8, maxWidth: CONTENT_W, color: [0.22, 0.24, 0.28] })
+      }
+      if (asgn.notes) {
+        s = drawText(s, `Completion notes: ${asgn.notes}`, fonts, { size: 8, maxWidth: CONTENT_W })
+      }
+      if (asgn.subtasks.length > 0) {
+        for (const sub of asgn.subtasks) {
+          const done = sub.completedAt ? "✓" : "○"
+          s = drawText(s, `  ${done} ${sub.title}`, fonts, { size: 8, color: sub.completedAt ? [0.22, 0.6, 0.22] : [0.22, 0.24, 0.28] })
+        }
+      }
+      s.y -= 6
     }
   }
 
@@ -489,11 +596,11 @@ async function buildPdf(
     s = drawText(s, "No audit events recorded.", fonts, { size: 9, italic: true, color: [0.55, 0.57, 0.6] })
   } else {
     for (const entry of timeline) {
-      s = ensureSpace(s, doc, 36)
-      // vertical indicator
+      const needH = 36 + (entry.prev || entry.next ? 12 : 0)
+      s = ensureSpace(s, doc, needH)
       s.page.drawLine({
         start: { x: MARGIN + 4, y: s.y },
-        end: { x: MARGIN + 4, y: s.y - 26 },
+        end: { x: MARGIN + 4, y: s.y - (needH - 6) },
         thickness: 2,
         color: rgb(0.14, 0.38, 0.9),
       })
@@ -503,7 +610,18 @@ async function buildPdf(
       s.page.drawText(entry.label, { x: entryX, y: s.y - 9, size: 9, font: bold, color: rgb(0.07, 0.07, 0.07) })
       s.y -= 13
       s = drawText(s, entry.description, fonts, { size: 8, x: entryX, maxWidth: CONTENT_W - 16, color: [0.22, 0.24, 0.28] })
-      const meta = `${format(entry.ts, "PPp")}${entry.actor ? ` · ${entry.actor}` : ""}`
+
+      // Show previous → new value when recorded
+      if (entry.prev || entry.next) {
+        const change = `${entry.prev ?? "—"} → ${entry.next ?? "—"}`
+        s = drawText(s, change, fonts, { size: 7.5, x: entryX, maxWidth: CONTENT_W - 16, color: [0.42, 0.44, 0.48] })
+      }
+
+      // Actor attribution — redact anonymous reporters per data model
+      const actorLabel = entry.actorType === "ANONYMOUS"
+        ? "(anonymous)"
+        : entry.actor ?? "(system)"
+      const meta = `${fmtTs(entry.ts)} · ${actorLabel}`
       s = drawText(s, meta, fonts, { size: 7, x: entryX, color: [0.55, 0.57, 0.6] })
       s.y -= 6
     }
@@ -514,30 +632,32 @@ async function buildPdf(
     s = drawSectionHeader(s, doc, fonts, "Comments")
 
     const authorColW = 100
-    const dateColW   = 110
-    const textColW   = CONTENT_W - authorColW - dateColW
-    const colXs = [MARGIN, MARGIN + authorColW, MARGIN + authorColW + dateColW]
+    const dateColW   = 120
+    const typeColW   = 50
+    const textColW   = CONTENT_W - authorColW - dateColW - typeColW
+    const colXs = [MARGIN, MARGIN + authorColW, MARGIN + authorColW + dateColW, MARGIN + authorColW + dateColW + typeColW]
     const baseRowH = 18
 
     s = ensureSpace(s, doc, baseRowH + 4)
     drawTableHeader(
-      s.page,
-      fonts,
+      s.page, fonts,
       [
-        { text: "Author", x: colXs[0], w: authorColW },
-        { text: "Date",   x: colXs[1], w: dateColW   },
-        { text: "Comment",x: colXs[2], w: textColW   },
+        { text: "Author",  x: colXs[0], w: authorColW },
+        { text: "Date",    x: colXs[1], w: dateColW   },
+        { text: "Type",    x: colXs[2], w: typeColW   },
+        { text: "Comment", x: colXs[3], w: textColW   },
       ],
-      s.y,
-      baseRowH,
+      s.y, baseRowH,
     )
     s.y -= baseRowH
 
     for (const c of issue.comments) {
+      const noteType = c.isInternal ? "Internal" : "Public"
       s = drawTableDataRow(s, doc, fonts, [
         { text: c.author.name,                        x: colXs[0], w: authorColW },
-        { text: format(new Date(c.createdAt), "PP p"), x: colXs[1], w: dateColW   },
-        { text: c.content,                             x: colXs[2], w: textColW, wrap: true },
+        { text: fmtTs(c.createdAt),                   x: colXs[1], w: dateColW   },
+        { text: noteType,                              x: colXs[2], w: typeColW   },
+        { text: c.content,                             x: colXs[3], w: textColW, wrap: true },
       ], baseRowH)
     }
     s.y -= 4
@@ -548,25 +668,23 @@ async function buildPdf(
   if (attachments.length > 0) {
     s = drawSectionHeader(s, doc, fonts, "Supporting Evidence")
 
-    const nameColW = 220
-    const typeColW = 100
-    const sizeColW = 70
-    const dateColW2 = CONTENT_W - nameColW - typeColW - sizeColW
-    const aColXs = [MARGIN, MARGIN + nameColW, MARGIN + nameColW + typeColW, MARGIN + nameColW + typeColW + sizeColW]
+    const nameColW  = 200
+    const typeColW2 = 90
+    const sizeColW  = 60
+    const dateColW2 = CONTENT_W - nameColW - typeColW2 - sizeColW
+    const aColXs = [MARGIN, MARGIN + nameColW, MARGIN + nameColW + typeColW2, MARGIN + nameColW + typeColW2 + sizeColW]
     const aBaseH = 16
 
     s = ensureSpace(s, doc, aBaseH + 4)
     drawTableHeader(
-      s.page,
-      fonts,
+      s.page, fonts,
       [
-        { text: "File Name",  x: aColXs[0], w: nameColW },
-        { text: "Type",       x: aColXs[1], w: typeColW },
-        { text: "Size",       x: aColXs[2], w: sizeColW },
-        { text: "Attached",   x: aColXs[3], w: dateColW2 },
+        { text: "File Name", x: aColXs[0], w: nameColW  },
+        { text: "Type",      x: aColXs[1], w: typeColW2 },
+        { text: "Size",      x: aColXs[2], w: sizeColW  },
+        { text: "Attached",  x: aColXs[3], w: dateColW2 },
       ],
-      s.y,
-      aBaseH,
+      s.y, aBaseH,
     )
     s.y -= aBaseH
 
@@ -575,13 +693,65 @@ async function buildPdf(
       const typeParts = att.mimeType.split("/")
       const typeShort = typeParts[1] ?? typeParts[0] ?? "file"
       s = drawTableDataRow(s, doc, fonts, [
-        { text: att.filename,                             x: aColXs[0], w: nameColW },
-        { text: typeShort.toUpperCase(),                  x: aColXs[1], w: typeColW },
-        { text: sizeKb,                                   x: aColXs[2], w: sizeColW },
-        { text: format(new Date(att.createdAt), "PP p"),  x: aColXs[3], w: dateColW2 },
+        { text: att.filename,              x: aColXs[0], w: nameColW, wrap: true },
+        { text: typeShort.toUpperCase(),   x: aColXs[1], w: typeColW2 },
+        { text: sizeKb,                    x: aColXs[2], w: sizeColW  },
+        { text: fmtTs(att.createdAt),      x: aColXs[3], w: dateColW2 },
       ], aBaseH)
     }
     s.y -= 4
+  }
+
+  // ── Photo Appendix ────────────────────────────────────────────────────────
+  if (imageDataMap.size > 0) {
+    const imageAttachments = (issue.attachments ?? []).filter(
+      a => imageDataMap.has(a.id),
+    )
+
+    if (imageAttachments.length > 0) {
+      s = drawSectionHeader(s, doc, fonts, "Photo Evidence Appendix")
+
+      for (const att of imageAttachments) {
+        const imgBytes = imageDataMap.get(att.id)
+        if (!imgBytes) continue
+
+        try {
+          const isJpeg = att.mimeType === "image/jpeg" || att.mimeType === "image/jpg"
+          const embedded = isJpeg
+            ? await doc.embedJpg(imgBytes)
+            : await doc.embedPng(imgBytes)
+
+          // Scale to fit content width, max 320 pts tall
+          const maxW = CONTENT_W
+          const maxH = 320
+          const scale = Math.min(maxW / embedded.width, maxH / embedded.height, 1)
+          const imgW = embedded.width * scale
+          const imgH = embedded.height * scale
+
+          s = ensureSpace(s, doc, imgH + 40)
+
+          // Caption above image
+          s = drawText(s, att.filename, fonts, { size: 8, bold: true })
+          s = drawText(s, `Attachment ID: ${att.id} · Attached: ${fmtTs(att.createdAt)}`, fonts, {
+            size: 7, color: [0.55, 0.57, 0.6],
+          })
+          s.y -= 4
+
+          // Draw image
+          s.page.drawImage(embedded, {
+            x: MARGIN,
+            y: s.y - imgH,
+            width: imgW,
+            height: imgH,
+          })
+          s.y -= imgH + 12
+        } catch {
+          s = drawText(s, `[Image: ${att.filename} — could not be embedded]`, fonts, {
+            size: 8, italic: true, color: [0.55, 0.57, 0.6],
+          })
+        }
+      }
+    }
   }
 
   // ── Footer on every page ──────────────────────────────────────────────────

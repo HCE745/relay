@@ -2,13 +2,23 @@
 
 import { useState } from "react"
 
-export function AuditReportControls({ issueId }: { issueId: string }) {
+export function AuditReportControls({
+  issueId,
+  hasAttachments = false,
+}: {
+  issueId: string
+  hasAttachments?: boolean
+}) {
   const [downloading, setDownloading] = useState(false)
+  const [downloadingWithPhotos, setDownloadingWithPhotos] = useState(false)
   const [printing, setPrinting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function fetchPdfBlob(): Promise<Blob> {
-    const res = await fetch(`/api/issues/${issueId}/audit-report`)
+  async function fetchPdfBlob(includePhotos = false): Promise<Blob> {
+    const url = includePhotos
+      ? `/api/issues/${issueId}/audit-report?includePhotos=true`
+      : `/api/issues/${issueId}/audit-report`
+    const res = await fetch(url)
     if (!res.ok) {
       const text = await res.text()
       throw new Error(text || `HTTP ${res.status}`)
@@ -32,15 +42,16 @@ export function AuditReportControls({ issueId }: { issueId: string }) {
     }
   }
 
-  async function handleDownloadPdf() {
-    setDownloading(true)
+  async function handleDownloadPdf(includePhotos = false) {
+    if (includePhotos) setDownloadingWithPhotos(true)
+    else setDownloading(true)
     setError(null)
     try {
-      const blob = await fetchPdfBlob()
+      const blob = await fetchPdfBlob(includePhotos)
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url
-      a.download = `incident-report-${issueId}.pdf`
+      a.download = `incident-report-${issueId}${includePhotos ? "-with-photos" : ""}.pdf`
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
@@ -48,7 +59,8 @@ export function AuditReportControls({ issueId }: { issueId: string }) {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Download failed")
     } finally {
-      setDownloading(false)
+      if (includePhotos) setDownloadingWithPhotos(false)
+      else setDownloading(false)
     }
   }
 
@@ -67,11 +79,22 @@ export function AuditReportControls({ issueId }: { issueId: string }) {
       </button>
       <button
         className="print-btn"
-        onClick={handleDownloadPdf}
+        onClick={() => handleDownloadPdf(false)}
         disabled={downloading}
       >
         {downloading ? "Generating…" : "Download PDF"}
       </button>
+      {hasAttachments && (
+        <button
+          className="print-btn"
+          style={{ background: "#7c3aed" }}
+          onClick={() => handleDownloadPdf(true)}
+          disabled={downloadingWithPhotos}
+          title="Download PDF with embedded photo evidence"
+        >
+          {downloadingWithPhotos ? "Generating…" : "PDF with Photos"}
+        </button>
+      )}
     </div>
   )
 }

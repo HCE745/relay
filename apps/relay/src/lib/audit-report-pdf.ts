@@ -90,11 +90,6 @@ function drawLabel(state: PageState, fonts: FontSet, label: string): PageState {
   return drawText(state, label, fonts, { size: 8, color: [0.42, 0.44, 0.48] })
 }
 
-function drawValue(state: PageState, fonts: FontSet, value: string): PageState {
-  const s = drawText(state, value || "—", fonts, { size: 10 })
-  return { ...s, y: s.y - 6 }
-}
-
 function drawMetricPair(
   page: PDFPage,
   fonts: FontSet,
@@ -107,43 +102,96 @@ function drawMetricPair(
   page.drawText(label, { x, y: y - 15, size: 8, font: fonts.regular, color: rgb(0.42, 0.44, 0.48) })
 }
 
-function drawTableRow(
+/** Draw a table header row. */
+function drawTableHeader(
   page: PDFPage,
   fonts: FontSet,
   cols: { text: string; x: number; w: number }[],
   y: number,
   rowH: number,
-  isHeader: boolean,
 ): void {
-  if (isHeader) {
-    page.drawRectangle({
-      x: MARGIN,
-      y: y - rowH,
-      width: CONTENT_W,
-      height: rowH,
-      color: rgb(0.96, 0.97, 0.98),
-      borderColor: rgb(0.88, 0.9, 0.92),
-      borderWidth: 0.5,
-    })
-  } else {
-    page.drawRectangle({
-      x: MARGIN,
-      y: y - rowH,
-      width: CONTENT_W,
-      height: rowH,
-      borderColor: rgb(0.88, 0.9, 0.92),
-      borderWidth: 0.5,
-    })
-  }
+  page.drawRectangle({
+    x: MARGIN,
+    y: y - rowH,
+    width: CONTENT_W,
+    height: rowH,
+    color: rgb(0.96, 0.97, 0.98),
+    borderColor: rgb(0.88, 0.9, 0.92),
+    borderWidth: 0.5,
+  })
   for (const col of cols) {
-    const font = isHeader ? fonts.bold : fonts.regular
-    const size = isHeader ? 8 : 9
-    const color = isHeader ? rgb(0.22, 0.24, 0.28) : rgb(0.07, 0.07, 0.07)
-    // Clip text to column width
-    const maxChars = Math.floor((col.w - 8) / (size * 0.52))
+    const maxChars = Math.floor((col.w - 8) / (8 * 0.52))
     const text = col.text.length > maxChars ? col.text.slice(0, maxChars - 1) + "…" : col.text
-    page.drawText(text, { x: col.x + 4, y: y - rowH + (rowH - size) / 2, size, font, color })
+    page.drawText(text, { x: col.x + 4, y: y - rowH + (rowH - 8) / 2, size: 8, font: fonts.bold, color: rgb(0.22, 0.24, 0.28) })
   }
+}
+
+/** Draw a data row; returns the row height used. */
+function drawTableDataRow(
+  state: PageState,
+  doc: PDFDocument,
+  fonts: FontSet,
+  cols: { text: string; x: number; w: number; wrap?: boolean }[],
+  baseRowH: number,
+): PageState {
+  // Compute actual height needed (word-wrap the wrap columns)
+  let maxLines = 1
+  for (const col of cols) {
+    if (!col.wrap) continue
+    const lineCount = estimateWrappedLines(col.text, fonts.regular, 9, col.w - 8)
+    if (lineCount > maxLines) maxLines = lineCount
+  }
+  const rowH = Math.max(baseRowH, 8 + maxLines * 12)
+
+  let s = ensureSpace(state, doc, rowH + 4)
+  s.page.drawRectangle({
+    x: MARGIN,
+    y: s.y - rowH,
+    width: CONTENT_W,
+    height: rowH,
+    borderColor: rgb(0.88, 0.9, 0.92),
+    borderWidth: 0.5,
+  })
+
+  for (const col of cols) {
+    if (col.wrap) {
+      // Word-wrap into the cell
+      const lines = wrapText(col.text, fonts.regular, 9, col.w - 8)
+      let ly = s.y - 10
+      for (const line of lines) {
+        if (ly - 9 < s.y - rowH + 2) break
+        s.page.drawText(line, { x: col.x + 4, y: ly, size: 9, font: fonts.regular, color: rgb(0.07, 0.07, 0.07) })
+        ly -= 12
+      }
+    } else {
+      const maxChars = Math.floor((col.w - 8) / (9 * 0.52))
+      const text = col.text.length > maxChars ? col.text.slice(0, maxChars - 1) + "…" : col.text
+      s.page.drawText(text, { x: col.x + 4, y: s.y - rowH + (rowH - 9) / 2, size: 9, font: fonts.regular, color: rgb(0.07, 0.07, 0.07) })
+    }
+  }
+
+  return { page: s.page, y: s.y - rowH }
+}
+
+function wrapText(text: string, font: Font, size: number, maxWidth: number): string[] {
+  const words = (text || "").split(" ")
+  const lines: string[] = []
+  let line = ""
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word
+    if (font.widthOfTextAtSize(test, size) > maxWidth && line) {
+      lines.push(line)
+      line = word
+    } else {
+      line = test
+    }
+  }
+  if (line) lines.push(line)
+  return lines
+}
+
+function estimateWrappedLines(text: string, font: Font, size: number, maxWidth: number): number {
+  return wrapText(text, font, size, maxWidth).length
 }
 
 function drawPageFooter(
@@ -208,6 +256,7 @@ async function buildPdf(
     comments: { id: string; content: string; createdAt: Date; author: { name: string } }[]
     history: { id: string; field: string; oldValue: string | null; newValue: string | null; createdAt: Date }[]
     escalations: { id: string; fromLevel: number; toLevel: number; reason: string | null; createdAt: Date }[]
+    attachments?: { id: string; filename: string; mimeType: string; size: number; createdAt: Date }[]
     auditEvents: {
       id: string
       eventType: string
@@ -233,12 +282,30 @@ async function buildPdf(
   )
   const assignedAt = firstAssignedEvent ? new Date(firstAssignedEvent.createdAt) : null
 
+  // TTA: use issue.acknowledgedAt first; fall back to first ACKNOWLEDGED audit event
+  const acknowledgedAt =
+    issue.acknowledgedAt ??
+    (issue.auditEvents.find(e => e.eventType === "ACKNOWLEDGED")?.createdAt
+      ? new Date(issue.auditEvents.find(e => e.eventType === "ACKNOWLEDGED")!.createdAt)
+      : null)
+
+  // Reopening count and final resolution
+  const reopeningCount = issue.auditEvents.filter(e => e.eventType === "REOPENED").length
+  const wasReopened = reopeningCount > 0
+
+  // Final resolution: last RESOLVED event after all REOPENED events
+  const resolvedEvents = issue.auditEvents.filter(e => e.eventType === "RESOLVED")
+  const finalResolutionEvent = resolvedEvents.length > 0 ? resolvedEvents[resolvedEvents.length - 1] : null
+  const finalResolvedAt = finalResolutionEvent
+    ? new Date(finalResolutionEvent.createdAt)
+    : issue.resolvedAt
+
   const metrics = computeResponseMetrics({
     createdAt: issue.createdAt,
-    acknowledgedAt: issue.acknowledgedAt,
+    acknowledgedAt,
     assignedAt,
     escalatedAt: issue.lastEscalatedAt,
-    resolvedAt: issue.resolvedAt,
+    resolvedAt: finalResolvedAt,
     verifiedAt: issue.verifiedAt,
     escalationCount: issue.escalationLevel,
     ownershipChanges: 0,
@@ -321,7 +388,8 @@ async function buildPdf(
     ["Asset / Equipment", issue.asset?.name ?? "—"],
     ["Vendor / Contractor", issue.vendor?.name ?? "—"],
     ["SOP Reference", issue.sop?.title ?? "—"],
-    ...(issue.resolvedAt ? [["Resolved", format(new Date(issue.resolvedAt), "PPp")] as [string, string]] : []),
+    ...(issue.resolvedAt ? [["Initial Resolution", format(new Date(issue.resolvedAt), "PPp")] as [string, string]] : []),
+    ...(wasReopened && finalResolvedAt ? [["Final Resolution", format(new Date(finalResolvedAt), "PPp")] as [string, string]] : []),
     ...(issue.verifiedAt ? [["Verified", format(new Date(issue.verifiedAt), "PPp")] as [string, string]] : []),
   ]
 
@@ -357,9 +425,10 @@ async function buildPdf(
   const metricPairs: [string, string][] = [
     [String(metrics.timeToAcknowledgment ?? "—"), "Time to Acknowledgment"],
     [String(metrics.timeToAssignment ?? "—"), "Time to Assignment"],
-    [String(metrics.timeToResolution ?? "—"), "Time to Resolution"],
+    [String(metrics.timeToResolution ?? "—"), wasReopened ? "Time to Final Resolution" : "Time to Resolution"],
     [String(metrics.totalOpenDuration ?? "—"), "Total Open Duration"],
     [String(metrics.escalationCount ?? "0"), "Escalations"],
+    [String(reopeningCount), "Reopenings"],
   ]
   const metricCellW = CONTENT_W / metricPairs.length
   for (let i = 0; i < metricPairs.length; i++) {
@@ -395,6 +464,9 @@ async function buildPdf(
       s = drawText(s, val, fonts, { size: 9, maxWidth: CONTENT_W })
       s.y -= 8
     }
+  } else {
+    s = drawSectionHeader(s, doc, fonts, "Investigation & Root Cause")
+    s = drawText(s, "Not recorded.", fonts, { size: 9, italic: true, color: [0.55, 0.57, 0.6] })
   }
 
   // ── Escalation History ───────────────────────────────────────────────────────
@@ -441,39 +513,73 @@ async function buildPdf(
   if (issue.comments.length > 0) {
     s = drawSectionHeader(s, doc, fonts, "Comments")
 
-    const colWidths = [100, 110, CONTENT_W - 210]
-    const colXs = [MARGIN, MARGIN + 100, MARGIN + 210]
-    const headers = ["Author", "Date", "Comment"]
-    const rowH = 18
+    const authorColW = 100
+    const dateColW   = 110
+    const textColW   = CONTENT_W - authorColW - dateColW
+    const colXs = [MARGIN, MARGIN + authorColW, MARGIN + authorColW + dateColW]
+    const baseRowH = 18
 
-    s = ensureSpace(s, doc, rowH + 4)
-    drawTableRow(
+    s = ensureSpace(s, doc, baseRowH + 4)
+    drawTableHeader(
       s.page,
       fonts,
-      headers.map((text, i) => ({ text, x: colXs[i], w: colWidths[i] })),
+      [
+        { text: "Author", x: colXs[0], w: authorColW },
+        { text: "Date",   x: colXs[1], w: dateColW   },
+        { text: "Comment",x: colXs[2], w: textColW   },
+      ],
       s.y,
-      rowH,
-      true,
+      baseRowH,
     )
-    s.y -= rowH
+    s.y -= baseRowH
 
     for (const c of issue.comments) {
-      const lines = Math.max(1, Math.ceil(c.content.length / 60))
-      const rh = Math.max(rowH, 10 + lines * 11)
-      s = ensureSpace(s, doc, rh + 4)
-      drawTableRow(
-        s.page,
-        fonts,
-        [
-          { text: c.author.name, x: colXs[0], w: colWidths[0] },
-          { text: format(new Date(c.createdAt), "PP p"), x: colXs[1], w: colWidths[1] },
-          { text: c.content, x: colXs[2], w: colWidths[2] },
-        ],
-        s.y,
-        rh,
-        false,
-      )
-      s.y -= rh
+      s = drawTableDataRow(s, doc, fonts, [
+        { text: c.author.name,                        x: colXs[0], w: authorColW },
+        { text: format(new Date(c.createdAt), "PP p"), x: colXs[1], w: dateColW   },
+        { text: c.content,                             x: colXs[2], w: textColW, wrap: true },
+      ], baseRowH)
+    }
+    s.y -= 4
+  }
+
+  // ── Supporting Evidence (Attachments) ───────────────────────────────────
+  const attachments = issue.attachments ?? []
+  if (attachments.length > 0) {
+    s = drawSectionHeader(s, doc, fonts, "Supporting Evidence")
+
+    const nameColW = 220
+    const typeColW = 100
+    const sizeColW = 70
+    const dateColW2 = CONTENT_W - nameColW - typeColW - sizeColW
+    const aColXs = [MARGIN, MARGIN + nameColW, MARGIN + nameColW + typeColW, MARGIN + nameColW + typeColW + sizeColW]
+    const aBaseH = 16
+
+    s = ensureSpace(s, doc, aBaseH + 4)
+    drawTableHeader(
+      s.page,
+      fonts,
+      [
+        { text: "File Name",  x: aColXs[0], w: nameColW },
+        { text: "Type",       x: aColXs[1], w: typeColW },
+        { text: "Size",       x: aColXs[2], w: sizeColW },
+        { text: "Attached",   x: aColXs[3], w: dateColW2 },
+      ],
+      s.y,
+      aBaseH,
+    )
+    s.y -= aBaseH
+
+    for (const att of attachments) {
+      const sizeKb = att.size > 0 ? `${Math.round(att.size / 1024)} KB` : "—"
+      const typeParts = att.mimeType.split("/")
+      const typeShort = typeParts[1] ?? typeParts[0] ?? "file"
+      s = drawTableDataRow(s, doc, fonts, [
+        { text: att.filename,                             x: aColXs[0], w: nameColW },
+        { text: typeShort.toUpperCase(),                  x: aColXs[1], w: typeColW },
+        { text: sizeKb,                                   x: aColXs[2], w: sizeColW },
+        { text: format(new Date(att.createdAt), "PP p"),  x: aColXs[3], w: dateColW2 },
+      ], aBaseH)
     }
     s.y -= 4
   }

@@ -69,6 +69,10 @@ export async function backfillDemoAuditEvents(
         resolvedAt: true,
         verifiedAt: true,
         acknowledgedAt: true,
+        circumstancesDescription: true,
+        suspectedRootCause: true,
+        containmentActions: true,
+        preventativeActions: true,
         reportedBy: { select: { name: true } },
         assignedTo:  { select: { name: true } },
       },
@@ -227,11 +231,21 @@ export async function backfillDemoAuditEvents(
 
     // ── INVESTIGATION_UPDATED (for resolved issues) ──────────────────────────
     if (status === "RESOLVED" && resolvedAt) {
+      // Only describe fields as documented when they are actually populated
+      const hasRootCause = !!(issue.circumstancesDescription || issue.suspectedRootCause)
+      const hasActions   = !!(issue.containmentActions || issue.preventativeActions)
+      const invDesc = hasRootCause && hasActions
+        ? `Investigation updated by ${manager}: root cause identified, corrective actions documented.`
+        : hasRootCause
+          ? `Investigation updated by ${manager}: circumstances and root cause recorded.`
+          : hasActions
+            ? `Investigation updated by ${manager}: corrective actions documented.`
+            : `Investigation details recorded by ${manager}.`
       allEvents.push({
         id: `iae_bf_${sfx}_inv`,
         issueId: id, organizationId: orgId,
         eventType: "INVESTIGATION_UPDATED", actorName: manager, actorType: "HUMAN",
-        description: `Investigation details updated by ${manager}: root cause identified, corrective actions documented.`,
+        description: invDesc,
         createdAt: new Date(base.getTime() + Math.round(timingScale * 3 * hrMs)),
       })
     }
@@ -379,14 +393,11 @@ export async function seedAllDemoOrgsOnStartup(): Promise<void> {
     })
 
     for (const org of demoOrgs) {
-      const hasAnyAuditEvents = await prisma.issueAuditEvent.count({
-        where: { organizationId: org.id },
-        take:  1,
+      const unseededIssue = await prisma.issue.findFirst({
+        where: { organizationId: org.id, auditEvents: { none: {} } },
+        select: { id: true },
       })
-      if (hasAnyAuditEvents > 0) continue
-
-      const issueCount = await prisma.issue.count({ where: { organizationId: org.id } })
-      if (issueCount === 0) continue
+      if (!unseededIssue) continue
 
       console.log(`[startup/demo-seed] Seeding audit events for demo org: ${org.name}`)
       await backfillDemoAuditEvents(org.id)

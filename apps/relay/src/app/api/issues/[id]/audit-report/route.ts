@@ -32,6 +32,7 @@ export async function GET(
       history: { orderBy: { createdAt: "asc" } },
       escalations: { orderBy: { createdAt: "asc" } },
       auditEvents: { orderBy: { createdAt: "asc" } },
+      attachments: { orderBy: { createdAt: "asc" } },
     },
   })
 

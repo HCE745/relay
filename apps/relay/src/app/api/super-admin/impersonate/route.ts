@@ -47,6 +47,7 @@ export async function POST(req: NextRequest) {
     organizationId:   org.id,
     onboardingCompleted: true,
     subscriptionStatus: "active",
+    isDemo:           org.isDemo,
     superAdmin:       false,
     superAdminId:     session.superAdminId,
     impersonatedBy:       session.superAdminId,

@@ -31,6 +31,7 @@ export default async function AuditReportPage({ params }: { params: Promise<{ id
       escalations: { orderBy: { createdAt: "asc" } },
       sop: { select: { id: true, title: true } },
       auditEvents: { orderBy: { createdAt: "asc" } },
+      attachments: { orderBy: { createdAt: "asc" } },
     },
   })
 
@@ -44,12 +45,29 @@ export default async function AuditReportPage({ params }: { params: Promise<{ id
   const firstAssignedEvent = issue.auditEvents.find(e => e.eventType === "ASSIGNED" || e.eventType === "ROUTED")
   const assignedAt = firstAssignedEvent ? new Date(firstAssignedEvent.createdAt) : null
 
+  // TTA: use issue.acknowledgedAt first; fall back to first ACKNOWLEDGED audit event
+  const acknowledgedAt =
+    issue.acknowledgedAt ??
+    (issue.auditEvents.find(e => e.eventType === "ACKNOWLEDGED")?.createdAt
+      ? new Date(issue.auditEvents.find(e => e.eventType === "ACKNOWLEDGED")!.createdAt)
+      : null)
+
+  const reopeningCount = issue.auditEvents.filter(e => e.eventType === "REOPENED").length
+  const wasReopened = reopeningCount > 0
+
+  // Final resolution: last RESOLVED event after all REOPENED events
+  const resolvedEvents = issue.auditEvents.filter(e => e.eventType === "RESOLVED")
+  const finalResolutionEvent = resolvedEvents.length > 0 ? resolvedEvents[resolvedEvents.length - 1] : null
+  const finalResolvedAt = finalResolutionEvent
+    ? new Date(finalResolutionEvent.createdAt)
+    : issue.resolvedAt
+
   const metrics = computeResponseMetrics({
     createdAt: issue.createdAt,
-    acknowledgedAt: issue.acknowledgedAt,
+    acknowledgedAt,
     assignedAt,
     escalatedAt: issue.lastEscalatedAt,
-    resolvedAt: issue.resolvedAt,
+    resolvedAt: finalResolvedAt,
     verifiedAt: issue.verifiedAt,
     escalationCount: issue.escalationLevel,
     ownershipChanges: 0,
@@ -163,7 +181,8 @@ export default async function AuditReportPage({ params }: { params: Promise<{ id
           <div className="meta-cell"><div className="label">Assigned to</div><div className="value">{issue.assignedTo?.name ?? "Unassigned"}</div></div>
           {issue.location && <div className="meta-cell"><div className="label">Location</div><div className="value">{issue.location.name}</div></div>}
           {issue.department && <div className="meta-cell"><div className="label">Department</div><div className="value">{issue.department.name}</div></div>}
-          {issue.resolvedAt && <div className="meta-cell"><div className="label">Resolved</div><div className="value">{format(new Date(issue.resolvedAt), "PPpp")}</div></div>}
+          {issue.resolvedAt && <div className="meta-cell"><div className="label">{wasReopened ? "Initial Resolution" : "Resolved"}</div><div className="value">{format(new Date(issue.resolvedAt), "PPpp")}</div></div>}
+          {wasReopened && finalResolvedAt && <div className="meta-cell"><div className="label">Final Resolution</div><div className="value">{format(new Date(finalResolvedAt), "PPpp")}</div></div>}
           {issue.verifiedAt && <div className="meta-cell"><div className="label">Verified</div><div className="value">{format(new Date(issue.verifiedAt), "PPpp")}</div></div>}
         </div>
         {issue.description && (
@@ -179,9 +198,10 @@ export default async function AuditReportPage({ params }: { params: Promise<{ id
           {[
             ["Time to Acknowledgment", metrics.timeToAcknowledgment],
             ["Time to Assignment", metrics.timeToAssignment],
-            ["Time to Resolution", metrics.timeToResolution],
+            [wasReopened ? "Time to Final Resolution" : "Time to Resolution", metrics.timeToResolution],
             ["Total Open Duration", metrics.totalOpenDuration],
             ["Escalations", metrics.escalationCount],
+            ["Reopenings", reopeningCount],
           ].map(([label, val]) => (
             <div key={label as string} className="metric">
               <div className="metric-val">{val ?? "—"}</div>
@@ -270,6 +290,33 @@ export default async function AuditReportPage({ params }: { params: Promise<{ id
                     <td>{c.author.name}</td>
                     <td>{format(new Date(c.createdAt), "PP p")}</td>
                     <td style={{ whiteSpace: "pre-wrap" }}>{c.content}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+
+        {/* Attachments */}
+        {issue.attachments.length > 0 && (
+          <>
+            <h2>Supporting Evidence</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th style={{ width: "40%" }}>File Name</th>
+                  <th style={{ width: "15%" }}>Type</th>
+                  <th style={{ width: "15%" }}>Size</th>
+                  <th>Attached</th>
+                </tr>
+              </thead>
+              <tbody>
+                {issue.attachments.map(att => (
+                  <tr key={att.id}>
+                    <td>{att.filename}</td>
+                    <td>{(att.mimeType.split("/")[1] ?? att.mimeType).toUpperCase()}</td>
+                    <td>{att.size > 0 ? `${Math.round(att.size / 1024)} KB` : "—"}</td>
+                    <td>{format(new Date(att.createdAt), "PP p")}</td>
                   </tr>
                 ))}
               </tbody>

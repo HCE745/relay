@@ -55,16 +55,42 @@ export default async function PortalDashboard() {
     }
   }
 
+  // At-a-glance summary — derived entirely from the data already loaded.
+  const nextVisit = data.upcoming[0] ?? null
+  const currency = data.invoices[0]?.currency ?? "USD"
+  const balanceDue = data.invoices.reduce((sum, inv) => sum + Math.max(0, Number(inv.balance)), 0)
+  const openIssues = data.issues.filter((i) => i.status === "OPEN" || i.status === "ACKNOWLEDGED").length
+
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{data.customer?.name ?? "Your service"}</h1>
-          <p className="text-sm text-slate-500">Welcome, {s.name}</p>
+      {/* Welcome hero */}
+      <header className="overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-brand-700 via-brand-800 to-brand-900 p-6 text-white shadow-sm sm:p-7">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-sm text-white/70">Welcome back, {s.name}</p>
+            <h1 className="mt-0.5 text-2xl font-bold tracking-tight">{data.customer?.name ?? "Your service"}</h1>
+          </div>
+          <div className="flex items-center gap-2">
+            <ReportIssue sites={sites} />
+            <form action={portalLogout}><button className="rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-sm font-medium text-white transition hover:bg-white/20">Sign out</button></form>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <ReportIssue sites={sites} />
-          <form action={portalLogout}><button className="rounded-xl border border-slate-300 bg-surface px-3 py-2 text-sm font-medium text-slate-700">Sign out</button></form>
+        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl bg-white/10 p-4 backdrop-blur-sm">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-white/60">Next visit</div>
+            <div className="mt-1 text-lg font-semibold">{nextVisit ? fmtDT(nextVisit.scheduledStart) : "None scheduled"}</div>
+            {nextVisit ? <div className="truncate text-xs text-white/70">{nextVisit.serviceLocation.name}</div> : null}
+          </div>
+          <div className="rounded-xl bg-white/10 p-4 backdrop-blur-sm">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-white/60">Balance due</div>
+            <div className="mt-1 text-lg font-semibold tabular-nums">{balanceDue > 0 ? formatMoney(balanceDue.toFixed(2), currency) : "All paid"}</div>
+            <div className="text-xs text-white/70">{data.invoices.length} invoice{data.invoices.length === 1 ? "" : "s"} on file</div>
+          </div>
+          <div className="rounded-xl bg-white/10 p-4 backdrop-blur-sm">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-white/60">Open issues</div>
+            <div className="mt-1 text-lg font-semibold tabular-nums">{openIssues === 0 ? "None" : openIssues}</div>
+            <div className="text-xs text-white/70">{openIssues === 0 ? "Nothing outstanding" : "Being handled by our team"}</div>
+          </div>
         </div>
       </header>
 

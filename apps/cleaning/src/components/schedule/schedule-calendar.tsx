@@ -35,6 +35,7 @@ export type CalendarNav = {
   weekHref: string
   dayHref: string
   monthHref: string
+  dispatchHref?: string
   rangeLabel: string
 }
 
@@ -143,6 +144,11 @@ export function ScheduleCalendar(props: Props) {
             <Link href={nav.nextHref} className={navBtn} aria-label="Next">→</Link>
           </div>
           <span className="ml-1 text-sm font-semibold text-slate-800">{nav.rangeLabel}</span>
+          {nav.dispatchHref ? (
+            <Link href={nav.dispatchHref} className="ml-1 inline-flex items-center gap-1.5 rounded-xl border border-brand/30 bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-800 shadow-sm transition hover:bg-brand-100">
+              <span className="h-2 w-2 rounded-full bg-brand" /> Dispatch board
+            </Link>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

@@ -10,13 +10,15 @@ import { listAllSites } from "@/lib/data/service-locations"
 import { listChecklistTemplates } from "@/lib/data/checklist-templates"
 import { getOrgTimezone } from "@/lib/data/org"
 import { formatTimeInZone, dateKeyInZone } from "@/lib/scheduling/time"
+import { listAssignableCleaners } from "@/lib/data/assignments"
 import { PageHeader, UpgradeNotice } from "@/components/ui/placeholder"
 import { NewJobButton } from "@/components/jobs/new-job-button"
 import { ScheduleCalendar, type CalJob } from "@/components/schedule/schedule-calendar"
+import { DispatchBoard } from "@/components/schedule/dispatch-board"
 
 export const dynamic = "force-dynamic"
 const CAP = "core.scheduling"
-type View = "week" | "day" | "month"
+type View = "week" | "day" | "month" | "dispatch"
 
 export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ view?: string; date?: string; week?: string }> }) {
   const session = await getSession()
@@ -34,7 +36,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const orgId = session.organizationId
   const tz = await getOrgTimezone(orgId)
   const sp = await searchParams
-  const view: View = sp.view === "day" || sp.view === "month" ? sp.view : "week"
+  const view: View = sp.view === "day" || sp.view === "month" || sp.view === "dispatch" ? sp.view : "week"
   const dateParam = sp.date ?? sp.week
   const anchor = dateParam ? DateTime.fromISO(dateParam, { zone: tz }) : DateTime.now().setZone(tz)
 
@@ -62,12 +64,13 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   // Pad the fetch window ±1 day so site-local bucketing never drops boundary jobs.
   const winStart = firstDay.minus({ days: 1 }).toJSDate()
   const winEnd = lastDay.plus({ days: 2 }).toJSDate()
-  const [jobs, sites, templates, schedInspections, correctiveWOs] = await Promise.all([
+  const [jobs, sites, templates, schedInspections, correctiveWOs, resources] = await Promise.all([
     listJobsInWindow(orgId, winStart, winEnd),
     canManage ? listAllSites(orgId) : Promise.resolve([]),
     canManage ? listChecklistTemplates(orgId) : Promise.resolve([]),
     listScheduledInspectionsInWindow(orgId, winStart, winEnd),
     listCorrectiveWorkOrdersInWindow(orgId, winStart, winEnd),
+    view === "dispatch" ? listAssignableCleaners(orgId) : Promise.resolve([]),
   ])
 
   // Precompute every block's position in the SITE's local timezone via the
@@ -189,6 +192,39 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     <NewJobButton sites={sites.map((s) => ({ id: s.id, name: s.name }))} templates={templates.map((t) => ({ id: t.id, name: t.name }))} />
   ) : null
 
+  const todayKey = DateTime.now().setZone(tz).toFormat("yyyy-MM-dd")
+  const nav = {
+    prevHref: step(prevDt),
+    nextHref: step(nextDt),
+    todayHref: `${base}?view=${view}`,
+    weekHref: `${base}?view=week&date=${dp}`,
+    dayHref: `${base}?view=day&date=${dp}`,
+    monthHref: `${base}?view=month&date=${dp}`,
+    dispatchHref: `${base}?view=dispatch&date=${dp}`,
+    rangeLabel,
+  }
+
+  if (view === "dispatch") {
+    return (
+      <div>
+        <PageHeader title="Dispatch board" subtitle="Assign and balance work across your crew — unassigned queue, per-person timeline, inspections & corrective work" />
+        <DispatchBoard
+          jobs={calJobs}
+          resources={resources}
+          days={days}
+          todayKey={todayKey}
+          startHour={startHour}
+          endHour={endHour}
+          customers={customers}
+          locations={locations}
+          nav={nav}
+          canManage={canManage}
+          newJob={newJob}
+        />
+      </div>
+    )
+  }
+
   return (
     <div>
       <PageHeader title="Schedule" subtitle="Jobs, inspections & corrective work — filter by person, customer, location or type" />
@@ -196,21 +232,13 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         view={view}
         jobs={calJobs}
         days={days}
-        todayKey={DateTime.now().setZone(tz).toFormat("yyyy-MM-dd")}
+        todayKey={todayKey}
         startHour={startHour}
         endHour={endHour}
         cleaners={cleaners}
         customers={customers}
         locations={locations}
-        nav={{
-          prevHref: step(prevDt),
-          nextHref: step(nextDt),
-          todayHref: `${base}?view=${view}`,
-          weekHref: `${base}?view=week&date=${dp}`,
-          dayHref: `${base}?view=day&date=${dp}`,
-          monthHref: `${base}?view=month&date=${dp}`,
-          rangeLabel,
-        }}
+        nav={nav}
         newJob={newJob}
       />
     </div>

@@ -152,7 +152,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "Unknown report type" }, { status: 400 })
     }
 
-    return new NextResponse(pdfBytes, {
+    return new NextResponse(Buffer.from(pdfBytes), {
       status: 200,
       headers: {
         "Content-Type":        "application/pdf",

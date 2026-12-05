@@ -185,7 +185,7 @@ export async function loadActions(orgId: string): Promise<ReportAction[]> {
           expectedImprovement: true,
           successCriteria:    true,
           implementationDate: true,
-          observedOutcome:    true,
+          observedImprovement: true,
         },
       },
     },

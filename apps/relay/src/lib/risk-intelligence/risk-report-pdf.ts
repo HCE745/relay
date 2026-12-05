@@ -19,22 +19,10 @@ import { format } from "date-fns"
 import path from "path"
 import fs from "fs"
 
-// ── Types ─────────────────────────────────────────────────────────────────────
-
-export type ReportType =
-  | "EXECUTIVE"
-  | "REGISTER"
-  | "REGULATORY"
-  | "ACTIONS"
-  | "FACILITY"
-
-export const REPORT_TYPE_LABELS: Record<ReportType, string> = {
-  EXECUTIVE:  "Executive Risk Assessment",
-  REGISTER:   "Risk Register",
-  REGULATORY: "Regulatory Awareness Report",
-  ACTIONS:    "Preventative Action & Effectiveness Report",
-  FACILITY:   "Facility Risk Assessment",
-}
+// ── Types (re-exported from client-safe module) ───────────────────────────────
+export type { ReportType } from "./report-types"
+export { REPORT_TYPE_LABELS } from "./report-types"
+import type { ReportType } from "./report-types"
 
 export interface AiInterpretation {
   executiveSummary?: string

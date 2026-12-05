@@ -3,8 +3,8 @@
 import { useState, useCallback } from "react"
 import { ChevronDown, ChevronRight, AlertTriangle, CheckCircle2, Loader2, Info, FileText, Download, Building2 } from "lucide-react"
 import { DOMAIN_LABELS, scoreLabel, FORMULA_VERSION as CURRENT_FV, type RiskDomain } from "@/lib/risk-intelligence/types"
-import type { ReportType } from "@/lib/risk-intelligence/risk-report-pdf"
-import { REPORT_TYPE_LABELS } from "@/lib/risk-intelligence/risk-report-pdf"
+import type { ReportType } from "@/lib/risk-intelligence/report-types"
+import { REPORT_TYPE_LABELS } from "@/lib/risk-intelligence/report-types"
 
 type DomainScore = { domain: string; score: number | null; dataSufficient: boolean }
 type AiInterpretation = {

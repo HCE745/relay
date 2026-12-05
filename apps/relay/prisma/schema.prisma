@@ -90,10 +90,11 @@ model Organization {
   trend_detection_enabled            Boolean @default(false)
   executive_goals_enabled            Boolean @default(false)
   recognition_enabled                Boolean @default(false)
-  risk_intelligence_enabled          Boolean @default(false)
-  riskAssessmentInProgress           Boolean  @default(false)
-  lastRiskAssessmentAt               DateTime?
-  nextRiskAssessmentAt               DateTime?
+  risk_intelligence_enabled            Boolean   @default(false)
+  riskAssessmentInProgress             Boolean   @default(false)
+  riskAssessmentLeaseExpiresAt         DateTime?
+  lastRiskAssessmentAt                 DateTime?
+  nextRiskAssessmentAt                 DateTime?
   customer_voice_enabled             Boolean @default(false)
 
   // ── Workforce Communications feature flags ────────────────────────────────
@@ -1800,10 +1801,12 @@ model RiskFinding {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  evidence       RiskFindingEvidence[]
-  actions        RiskPreventiveAction[]
-  historyEvents  RiskFindingHistoryEvent[]
+  organization        Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  evidence            RiskFindingEvidence[]
+  actions             RiskPreventiveAction[]
+  actionLinks         RiskActionFinding[]
+  effectivenessRecords RiskEffectivenessRecord[]
+  historyEvents       RiskFindingHistoryEvent[]
 
   @@unique([organizationId, dedupKey])
   @@index([organizationId, domain])
@@ -1875,19 +1878,40 @@ model RiskDomainScore {
 model RiskPreventiveAction {
   id             String   @id @default(cuid())
   organizationId String
-  findingId      String
+  findingId      String   // primary finding this action was created for
 
   title          String
   description    String?
   status         String   @default("PROPOSED")
-  // PROPOSED | APPROVED | IN_PROGRESS | COMPLETED | DEFERRED | REJECTED
+  // PROPOSED | AWAITING_AUTH | APPROVED | IN_PROGRESS | COMPLETED | DEFERRED | REJECTED | DISMISSED
+
+  source            String  @default("MANUAL") // AI | MANUAL
+  aiRecommendation  Json?   // AI-generated payload: { rationale, confidence }
+  priority          String  @default("MEDIUM") // CRITICAL | HIGH | MEDIUM | LOW
 
   proposedById   String?
+  assigneeUserId String?   // Relay user responsible for execution
+  assignmentId   String?   // linked Relay Assignment id once converted
   authorizedById String?
   authorizedAt   DateTime?
+  authorizationNote String?
   completedAt    DateTime?
   dueDate        DateTime?
 
+  // Dismissal
+  dismissedById  String?
+  dismissedAt    DateTime?
+  dismissalReason String?
+
+  // Investigation
+  investigationRequested Boolean @default(false)
+  investigationNote      String?
+
+  // Effectiveness monitoring setup
+  successCriteria      String?
+  monitoringPeriodDays Int?
+
+  // Legacy effectiveness fields (pre-Phase III)
   effectivenessScore Float?
   effectivenessNote  String?
   evaluatedAt        DateTime?
@@ -1895,12 +1919,84 @@ model RiskPreventiveAction {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  finding      RiskFinding  @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  organization         Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  finding              RiskFinding               @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  additionalFindings   RiskActionFinding[]
+  effectivenessRecord  RiskEffectivenessRecord?
 
   @@index([organizationId])
   @@index([findingId])
   @@index([status])
+  @@index([assignmentId])
+  @@index([assigneeUserId])
+  @@index([priority])
+}
+
+model RiskActionFinding {
+  id             String   @id @default(cuid())
+  actionId       String
+  findingId      String
+  organizationId String
+  isPrimary      Boolean  @default(false)
+  linkedAt       DateTime @default(now())
+  linkedById     String?
+
+  action  RiskPreventiveAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  finding RiskFinding          @relation(fields: [findingId], references: [id], onDelete: Cascade)
+
+  @@unique([actionId, findingId])
+  @@index([actionId])
+  @@index([findingId])
+  @@index([organizationId])
+}
+
+model RiskEffectivenessRecord {
+  id             String @id @default(cuid())
+  organizationId String
+  actionId       String @unique
+  findingId      String
+
+  // Context captured at authorization
+  originalCondition        String?
+  preInterventionBaseline  Json?
+  authorizedIntervention   String?
+
+  // Monitoring lifecycle
+  monitoringStatus         String  @default("NOT_YET_IMPLEMENTED")
+  // NOT_YET_IMPLEMENTED | IMPLEMENTATION_COMPLETED | AWAITING_VERIFICATION
+  // | UNDER_MONITORING | IMPROVEMENT_OBSERVED | NO_MEANINGFUL_IMPROVEMENT
+  // | RECURRENCE_DETECTED | INSUFFICIENT_EVIDENCE
+
+  implementationDate      DateTime?
+  verificationDate        DateTime?
+  monitoringPeriodDays    Int       @default(30)
+  monitoringPeriodEndsAt  DateTime?
+
+  // Success criteria
+  expectedImprovement    String?
+  measurableIndicators   Json?
+  successCriteria        String?
+
+  // Observed outcomes
+  observedImprovement        String?
+  observedDeteriorationNote  String?
+  recurrenceNote             String?
+  assessmentLimitationsNote  String?
+
+  // Management verification
+  managementVerifiedById    String?
+  managementVerifiedAt      DateTime?
+  managementVerificationNote String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  action  RiskPreventiveAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  finding RiskFinding          @relation(fields: [findingId], references: [id])
+
+  @@index([organizationId])
+  @@index([findingId])
+  @@index([monitoringStatus])
 }
 
 model RiskFindingHistoryEvent {
@@ -2728,10 +2824,11 @@ model Assignment {
   startDate      DateTime?
   dueDate        DateTime?
   completedAt    DateTime?
-  linkedIssueId  String?
-  linkedAssetId  String?
-  linkedVendorId String?
-  linkedSopId    String?
+  linkedIssueId      String?
+  linkedAssetId      String?
+  linkedVendorId     String?
+  linkedSopId        String?
+  linkedRiskActionId String?
   notes          String?
   photos         Json               @default("[]")
   // Acknowledgment
@@ -2778,6 +2875,7 @@ model Assignment {
   @@index([assignedById])
   @@index([status])
   @@index([dueDate])
+  @@index([linkedRiskActionId])
 }
 
 model AssignmentSubtask {

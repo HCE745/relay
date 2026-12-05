@@ -3,11 +3,25 @@
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { ChevronLeft, AlertTriangle, Info, Clock, CheckCircle2 } from "lucide-react"
-import { DOMAIN_LABELS, type RiskDomain } from "@/lib/risk-intelligence/types"
+import { ChevronLeft, AlertTriangle, Info, Clock, CheckCircle2, ExternalLink, RotateCcw } from "lucide-react"
+import { DOMAIN_LABELS, type RiskDomain, ACTION_STATUS_LABELS, EFFECTIVENESS_STATUS_LABELS } from "@/lib/risk-intelligence/types"
 
 type Evidence   = { id: string; entityType: string; entityId: string; relevanceNote: string | null; capturedAt: string }
-type Action     = { id: string; title: string; status: string; createdAt: string; dueDate: string | null }
+type EffRecord  = {
+  id: string; monitoringStatus: string; monitoringPeriodEndsAt: string | null
+  implementationDate: string | null; observedImprovement: string | null
+  recurrenceNote: string | null; successCriteria: string | null
+}
+type Assignment = {
+  id: string; title: string; status: string; dueDate: string | null; completedAt: string | null
+  assignee: { id: string; name: string } | null
+}
+type Action     = {
+  id: string; title: string; status: string; priority: string; source: string
+  createdAt: string; dueDate: string | null; completedAt: string | null
+  authorizedAt: string | null; assignmentId: string | null; dismissalReason: string | null
+  successCriteria: string | null; effectivenessRecord: EffRecord | null; assignment: Assignment | null
+}
 type HistoryEvt = { id: string; fromStatus: string; toStatus: string; actorName: string | null; actorType: string; note: string | null; createdAt: string }
 
 type Finding = {
@@ -137,17 +151,102 @@ export function FindingDetailClient({ finding, isManagerOrAbove }: { finding: Fi
         </div>
       )}
 
-      {/* Active actions */}
+      {/* Preventative Actions — with intervention history, assignment links, monitoring */}
       {finding.actions.length > 0 && (
         <div className="bg-white border border-gray-200 rounded-xl p-4">
-          <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Preventative Actions</h2>
-          <div className="space-y-2">
-            {finding.actions.map(a => (
-              <div key={a.id} className="flex items-center justify-between text-sm border border-gray-100 rounded px-3 py-2">
-                <span className="text-gray-800">{a.title}</span>
-                <span className="text-xs text-gray-500">{a.status.replace("_", " ")}</span>
-              </div>
-            ))}
+          <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
+            Preventative Actions ({finding.actions.length})
+          </h2>
+          <div className="space-y-3">
+            {finding.actions.map(a => {
+              const statusLabel = ACTION_STATUS_LABELS[a.status as keyof typeof ACTION_STATUS_LABELS] ?? a.status
+              const isActive    = ["AWAITING_AUTH", "APPROVED", "IN_PROGRESS"].includes(a.status)
+              const isCompleted = a.status === "COMPLETED"
+              const isDismissed = ["DISMISSED", "REJECTED", "DEFERRED"].includes(a.status)
+              const effStatus   = a.effectivenessRecord?.monitoringStatus
+              const effLabel    = effStatus ? (EFFECTIVENESS_STATUS_LABELS[effStatus as keyof typeof EFFECTIVENESS_STATUS_LABELS] ?? effStatus) : null
+              const effColor    = {
+                IMPROVEMENT_OBSERVED:      "text-emerald-600",
+                RECURRENCE_DETECTED:       "text-red-600",
+                NO_MEANINGFUL_IMPROVEMENT: "text-orange-600",
+                UNDER_MONITORING:          "text-indigo-600",
+                AWAITING_VERIFICATION:     "text-amber-600",
+              }[effStatus ?? ""] ?? "text-gray-500"
+
+              return (
+                <div key={a.id} className={`border rounded-lg p-3 ${isDismissed ? "opacity-60 bg-gray-50" : "bg-white border-gray-200"}`}>
+                  {/* Title + status */}
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-gray-900">{a.title}</p>
+                    </div>
+                    <span className={`text-xs font-medium flex-shrink-0 ${
+                      isActive    ? "text-indigo-600" :
+                      isCompleted ? "text-emerald-600" :
+                      isDismissed ? "text-gray-400" :
+                      "text-gray-600"
+                    }`}>
+                      {statusLabel}
+                    </span>
+                  </div>
+
+                  {/* Meta row */}
+                  <div className="flex items-center gap-3 text-xs text-gray-400 flex-wrap mb-2">
+                    {a.source === "AI" && <span className="bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded">AI</span>}
+                    <span className="font-medium text-gray-500">{a.priority}</span>
+                    {a.authorizedAt && <span>Authorized {new Date(a.authorizedAt).toLocaleDateString()}</span>}
+                    {a.dueDate && <span>Due {new Date(a.dueDate).toLocaleDateString()}</span>}
+                    {a.completedAt && <span>Completed {new Date(a.completedAt).toLocaleDateString()}</span>}
+                  </div>
+
+                  {/* Linked Assignment */}
+                  {a.assignment && (
+                    <div className="bg-indigo-50 border border-indigo-100 rounded px-3 py-2 mb-2">
+                      <p className="text-xs font-semibold text-indigo-700 mb-1 flex items-center gap-1">
+                        <ExternalLink className="w-3 h-3" />Assignment
+                      </p>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-indigo-800">{a.assignment.title}</span>
+                        <span className="text-xs text-indigo-600 font-medium">{a.assignment.status.replace("_", " ")}</span>
+                      </div>
+                      {a.assignment.assignee && (
+                        <p className="text-xs text-indigo-500 mt-0.5">→ {a.assignment.assignee.name}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Effectiveness monitoring */}
+                  {a.effectivenessRecord && effStatus !== "NOT_YET_IMPLEMENTED" && (
+                    <div className="bg-gray-50 border border-gray-200 rounded px-3 py-2 mb-2">
+                      <p className="text-xs font-semibold text-gray-500 mb-1">Effectiveness Monitoring</p>
+                      <p className={`text-xs font-medium ${effColor}`}>{effLabel}</p>
+                      {a.effectivenessRecord.observedImprovement && (
+                        <p className="text-xs text-gray-600 mt-1">{a.effectivenessRecord.observedImprovement}</p>
+                      )}
+                      {a.effectivenessRecord.recurrenceNote && (
+                        <div className="flex items-start gap-1 mt-1">
+                          <RotateCcw className="w-3 h-3 text-red-500 mt-0.5 flex-shrink-0" />
+                          <p className="text-xs text-red-600">{a.effectivenessRecord.recurrenceNote}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Dismissal reason */}
+                  {a.dismissalReason && (
+                    <p className="text-xs text-gray-400 italic">{a.dismissalReason}</p>
+                  )}
+
+                  {/* Link to actions management */}
+                  <Link
+                    href="/risk-intelligence/actions"
+                    className="text-xs text-indigo-500 hover:text-indigo-700 mt-1 inline-block"
+                  >
+                    View in Actions →
+                  </Link>
+                </div>
+              )
+            })}
           </div>
         </div>
       )}

@@ -133,3 +133,72 @@ export function clamp(value: number, min: number, max: number): number {
 // Days without reaffirmation before a finding becomes STALE (not RESOLVED).
 // STALE means "not currently detected" — not "confirmed safe."
 export const STALE_FINDING_DAYS = 14
+
+// ── Phase III: Preventative Action types ─────────────────────────────────────
+
+export type ActionStatus =
+  | "PROPOSED"
+  | "AWAITING_AUTH"   // submitted for manager review
+  | "APPROVED"        // authorized, not yet in progress
+  | "IN_PROGRESS"     // linked assignment is active
+  | "COMPLETED"       // assignment completed; effectiveness monitoring may follow
+  | "DEFERRED"        // explicitly delayed
+  | "REJECTED"        // rejected at authorization review
+  | "DISMISSED"       // dismissed with documented reason
+
+export type ActionSource = "AI" | "MANUAL"
+export type ActionPriority = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW"
+
+export const ACTION_STATUS_LABELS: Record<ActionStatus, string> = {
+  PROPOSED:      "Proposed",
+  AWAITING_AUTH: "Awaiting Authorization",
+  APPROVED:      "Approved",
+  IN_PROGRESS:   "In Progress",
+  COMPLETED:     "Completed",
+  DEFERRED:      "Deferred",
+  REJECTED:      "Rejected",
+  DISMISSED:     "Dismissed",
+}
+
+export const ACTIVE_ACTION_STATUSES: ActionStatus[] = [
+  "AWAITING_AUTH",
+  "APPROVED",
+  "IN_PROGRESS",
+]
+
+// ── Phase III: Effectiveness Monitoring types ─────────────────────────────────
+
+export type EffectivenessStatus =
+  | "NOT_YET_IMPLEMENTED"    // action authorized; implementation not started
+  | "IMPLEMENTATION_COMPLETED" // work done; awaiting verification
+  | "AWAITING_VERIFICATION"  // verification step pending
+  | "UNDER_MONITORING"       // monitoring period active; no conclusion yet
+  | "IMPROVEMENT_OBSERVED"   // measurable improvement confirmed
+  | "NO_MEANINGFUL_IMPROVEMENT" // monitoring period ended; no significant change
+  | "RECURRENCE_DETECTED"    // risk condition has recurred after apparent improvement
+  | "INSUFFICIENT_EVIDENCE"  // monitoring period ended; data too sparse to conclude
+
+export const EFFECTIVENESS_STATUS_LABELS: Record<EffectivenessStatus, string> = {
+  NOT_YET_IMPLEMENTED:       "Not Yet Implemented",
+  IMPLEMENTATION_COMPLETED:  "Implementation Completed",
+  AWAITING_VERIFICATION:     "Awaiting Verification",
+  UNDER_MONITORING:          "Under Monitoring",
+  IMPROVEMENT_OBSERVED:      "Improvement Observed",
+  NO_MEANINGFUL_IMPROVEMENT: "No Meaningful Improvement",
+  RECURRENCE_DETECTED:       "Recurrence Detected",
+  INSUFFICIENT_EVIDENCE:     "Insufficient Evidence",
+}
+
+export const POSITIVE_EFFECTIVENESS_STATUSES: EffectivenessStatus[] = [
+  "IMPROVEMENT_OBSERVED",
+]
+
+export const CONCERN_EFFECTIVENESS_STATUSES: EffectivenessStatus[] = [
+  "NO_MEANINGFUL_IMPROVEMENT",
+  "RECURRENCE_DETECTED",
+  "INSUFFICIENT_EVIDENCE",
+]
+
+// Assessment lease duration in minutes. If a lease older than this is found,
+// it is considered abandoned and may be claimed by a new run.
+export const ASSESSMENT_LEASE_MINUTES = 15

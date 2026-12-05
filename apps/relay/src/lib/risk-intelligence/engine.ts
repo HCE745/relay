@@ -1,11 +1,13 @@
 /**
- * Risk Intelligence statistical analysis engine — Phase II.
+ * Risk Intelligence statistical analysis engine — Phase III.
  *
  * Runs 11 domain analyzers, persists findings via the registry, writes a
  * RiskAssessment snapshot, and optionally runs the AI interpretation layer.
  *
- * Concurrency: sets riskAssessmentInProgress on Organization before starting
- * and clears it when done or on error. Weekly scheduling via nextRiskAssessmentAt.
+ * Concurrency (Phase III): uses an expiring lease timestamp rather than a
+ * permanent boolean flag. A new run may claim the lease only if it is null
+ * or has expired. An interrupted run's lease expires automatically after
+ * ASSESSMENT_LEASE_MINUTES; no manual recovery is needed.
  *
  * All scoring uses FORMULA_VERSION 2: 0 = no observed risk, 100 = maximum risk.
  * This is OPPOSITE to Relay's existing HealthScore feature.
@@ -13,7 +15,7 @@
 
 import { prisma } from "@/lib/prisma"
 import type { DomainResult } from "./types"
-import { FORMULA_VERSION } from "./types"
+import { FORMULA_VERSION, ASSESSMENT_LEASE_MINUTES } from "./types"
 import { analyzeSafety }                from "./domains/safety"
 import { analyzeEquipmentHealth }       from "./domains/equipment"
 import { analyzeResponsePerformance }   from "./domains/response"
@@ -35,18 +37,34 @@ export async function runRiskAnalysis(
   triggerReason: "cron" | "manual" | "demo" = "cron",
 ): Promise<{ assessmentId: string; overallScore: number | null; domainResults: DomainResult[] }> {
 
-  // ── Concurrency guard ──────────────────────────────────────────────────────
+  // ── Concurrency guard: expiring lease ────────────────────────────────────
+  const now = new Date()
+  const leaseExpiry = new Date(now.getTime() + ASSESSMENT_LEASE_MINUTES * 60 * 1000)
+
   const org = await prisma.organization.findUnique({
     where:  { id: orgId },
-    select: { riskAssessmentInProgress: true, name: true },
+    select: { riskAssessmentLeaseExpiresAt: true, riskAssessmentInProgress: true, name: true },
   })
-  if (org?.riskAssessmentInProgress && triggerReason === "cron") {
-    throw new Error(`Risk assessment already in progress for org ${orgId}`)
+
+  const activeLease =
+    org?.riskAssessmentLeaseExpiresAt !== null &&
+    org?.riskAssessmentLeaseExpiresAt !== undefined &&
+    org.riskAssessmentLeaseExpiresAt > now
+
+  if (activeLease) {
+    throw new Error(
+      `Risk assessment already in progress for org ${orgId} ` +
+      `(lease expires ${org!.riskAssessmentLeaseExpiresAt!.toISOString()})`
+    )
   }
 
+  // Claim the lease
   await prisma.organization.update({
     where: { id: orgId },
-    data:  { riskAssessmentInProgress: true },
+    data:  {
+      riskAssessmentLeaseExpiresAt: leaseExpiry,
+      riskAssessmentInProgress:    true, // keep for backward compat
+    },
   })
 
   // Create a RUNNING assessment record for idempotency tracking
@@ -149,24 +167,25 @@ export async function runRiskAnalysis(
       },
     })
 
-    // ── Update org scheduling ─────────────────────────────────────────────────
+    // ── Update org scheduling; release lease ─────────────────────────────────
     const nextAssessmentAt = new Date(Date.now() + WEEKLY_INTERVAL_DAYS * 24 * 60 * 60 * 1000)
     await prisma.organization.update({
       where: { id: orgId },
       data:  {
-        riskAssessmentInProgress: false,
-        lastRiskAssessmentAt:     new Date(),
-        nextRiskAssessmentAt:     nextAssessmentAt,
+        riskAssessmentLeaseExpiresAt: null,
+        riskAssessmentInProgress:     false,
+        lastRiskAssessmentAt:         new Date(),
+        nextRiskAssessmentAt:         nextAssessmentAt,
       },
     })
 
     return { assessmentId: assessment.id, overallScore, domainResults }
 
   } catch (err) {
-    // Always clear the in-progress flag and mark assessment failed
+    // Always clear the lease and in-progress flag; mark assessment failed
     await prisma.organization.update({
       where: { id: orgId },
-      data:  { riskAssessmentInProgress: false },
+      data:  { riskAssessmentLeaseExpiresAt: null, riskAssessmentInProgress: false },
     }).catch(() => {})
     await prisma.riskAssessment.update({
       where: { id: assessment.id },
@@ -181,11 +200,19 @@ export async function processScheduledAssessments(): Promise<{ processed: number
   const now = new Date()
   const dueOrgs = await prisma.organization.findMany({
     where: {
-      risk_intelligence_enabled:  true,
-      riskAssessmentInProgress:   false,
+      risk_intelligence_enabled: true,
+      // Skip orgs with an active (non-expired) lease
       OR: [
-        { nextRiskAssessmentAt: null },
-        { nextRiskAssessmentAt: { lte: now } },
+        { riskAssessmentLeaseExpiresAt: null },
+        { riskAssessmentLeaseExpiresAt: { lte: now } },
+      ],
+      AND: [
+        {
+          OR: [
+            { nextRiskAssessmentAt: null },
+            { nextRiskAssessmentAt: { lte: now } },
+          ],
+        },
       ],
     },
     select: { id: true },

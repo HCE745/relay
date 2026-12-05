@@ -55,5 +55,5 @@ export default async function PublicProposalPage({ params }: { params: Promise<{
   )
 }
 
-function Card({ children }: { children: React.ReactNode }) { return <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">{children}</div> }
+function Card({ children }: { children: React.ReactNode }) { return <div className="rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">{children}</div> }
 function Meta({ label, value }: { label: string; value: string }) { return <div><div className="text-xs uppercase tracking-wide text-slate-400">{label}</div><div className="text-slate-800">{value}</div></div> }

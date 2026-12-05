@@ -18,7 +18,7 @@ function DownloadButton({ kind, label, from, to, periodic }: { kind: string; lab
   if (periodic && from) qs.set("from", from)
   if (periodic && to) qs.set("to", to)
   return (
-    <a href={`/api/exports?${qs.toString()}`} className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50">
+    <a href={`/api/exports?${qs.toString()}`} className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-surface px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50">
       {label}
     </a>
   )

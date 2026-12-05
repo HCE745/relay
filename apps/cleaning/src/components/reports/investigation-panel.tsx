@@ -79,7 +79,7 @@ export function InvestigationPanel({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5">
+      <div className="rounded-2xl border border-slate-200 bg-surface p-5">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-semibold text-slate-900">{categoryLabel(report.category)}</h1>
           <Badge meta={CONFIDENTIALITY_META[report.confidentiality] ?? CONFIDENTIALITY_META.NORMAL} />
@@ -105,7 +105,7 @@ export function InvestigationPanel({
         </div>
       ) : null}
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-5">
+      <div className="rounded-2xl border border-slate-200 bg-surface p-5">
         <h2 className="mb-2 text-sm font-semibold text-slate-700">Report</h2>
         <p className="whitespace-pre-wrap text-sm text-slate-700">{report.description}</p>
         {report.photos.length > 0 ? (
@@ -121,7 +121,7 @@ export function InvestigationPanel({
       </div>
 
       {(report.finding || report.employeeResponse || report.correctiveAction) && (
-        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+        <div className="space-y-3 rounded-2xl border border-slate-200 bg-surface p-5">
           {report.finding ? (
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Investigation findings</h3>
@@ -148,7 +148,7 @@ export function InvestigationPanel({
       )}
 
       {canInvestigate ? (
-        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-surface p-5">
           <h2 className="text-sm font-semibold text-slate-700">Investigation</h2>
 
           {(s === "SUBMITTED" || s === "PENDING_REVIEW") && (
@@ -225,7 +225,7 @@ export function InvestigationPanel({
         </p>
       )}
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-5">
+      <div className="rounded-2xl border border-slate-200 bg-surface p-5">
         <h2 className="mb-2 text-sm font-semibold text-slate-700">History</h2>
         <ul className="space-y-1.5">
           {history.map((h) => (

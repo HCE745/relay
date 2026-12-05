@@ -53,7 +53,7 @@ export function Placeholder({
   return (
     <div>
       <PageHeader title={title} />
-      <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+      <div className="rounded-2xl border border-dashed border-slate-300 bg-surface p-8 text-center">
         <p className="text-sm font-medium text-slate-700">Coming in {phase}</p>
         <p className="mt-1 text-sm text-slate-500">
           The shell and navigation are wired up; this screen is built in a later phase.

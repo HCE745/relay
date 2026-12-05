@@ -13,8 +13,8 @@ export type ButtonSize = "sm" | "md" | "lg"
 // chrome-free for toolbars.
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary: "bg-brand-700 text-white shadow-sm hover:bg-brand-800 focus-visible:ring-brand/40",
-  secondary: "border border-slate-300 bg-white text-slate-700 shadow-xs hover:bg-slate-50 focus-visible:ring-slate-300",
-  danger: "border border-red-300 bg-white text-red-700 shadow-xs hover:bg-red-50 focus-visible:ring-red-300",
+  secondary: "border border-slate-300 bg-surface text-slate-700 shadow-xs hover:bg-slate-50 focus-visible:ring-slate-300",
+  danger: "border border-red-300 bg-surface text-red-700 shadow-xs hover:bg-red-50 focus-visible:ring-red-300",
   ghost: "text-slate-600 hover:bg-slate-100 focus-visible:ring-slate-300",
 }
 const BUTTON_SIZES: Record<ButtonSize, string> = {
@@ -64,7 +64,7 @@ export function LinkButton({ variant = "primary", size = "md", icon, className, 
 }
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("rounded-2xl border border-slate-200/80 bg-white shadow-sm", className)} {...props} />
+  return <div className={cn("rounded-2xl border border-slate-200/80 bg-surface shadow-sm", className)} {...props} />
 }
 
 export function Field({
@@ -90,7 +90,7 @@ export function Field({
 }
 
 const controlClasses =
-  "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/25 disabled:bg-slate-50"
+  "w-full rounded-xl border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 shadow-xs outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/25 disabled:bg-slate-50"
 
 export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(controlClasses, className)} {...props} />
@@ -170,7 +170,7 @@ export function EmptyState({
   children?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-12 text-center">
+    <div className="flex flex-col items-center rounded-2xl border border-dashed border-slate-300 bg-surface/60 px-6 py-12 text-center">
       {icon ? (
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500">
           {icon}

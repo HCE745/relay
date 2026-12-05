@@ -14,7 +14,7 @@ export default async function ApplyPage({ params }: { params: Promise<{ slug: st
   return (
     <div className="mx-auto max-w-lg px-4 py-12">
       {!org || !available ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-surface p-6 text-center shadow-sm">
           <p className="text-base font-semibold text-slate-900">Applications unavailable</p>
           <p className="mt-1 text-sm text-slate-500">This page isn&apos;t accepting online applications right now.</p>
         </div>

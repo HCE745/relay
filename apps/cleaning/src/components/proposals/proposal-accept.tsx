@@ -33,7 +33,7 @@ export function ProposalAccept({ token }: { token: string }) {
       {error ? <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
       <div className="flex gap-2">
         <button onClick={() => act("accept")} disabled={busy || name.trim().length < 2} className="flex-1 rounded-xl bg-brand-700 py-3 text-base font-semibold text-white disabled:opacity-60">{busy ? "…" : "Accept & e-sign"}</button>
-        <button onClick={() => act("decline")} disabled={busy} className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-600">Decline</button>
+        <button onClick={() => act("decline")} disabled={busy} className="rounded-xl border border-slate-300 bg-surface px-4 py-3 text-sm font-medium text-slate-600">Decline</button>
       </div>
       <p className="text-center text-xs text-slate-400">
         Typing your name and clicking Accept is a legally-binding electronic signature of intent (ESIGN/UETA). We record your name, the time, and your IP address.

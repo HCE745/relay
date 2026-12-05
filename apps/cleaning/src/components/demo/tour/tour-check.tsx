@@ -151,7 +151,7 @@ export function TourCheck() {
       <p className="mt-1 text-sm text-slate-500">
         Walks every tour step in a background frame and verifies the page renders, the target exists, and no console/network errors fire.
       </p>
-      <div className="mt-4 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
+      <div className="mt-4 rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm">
         {running ? (
           <span className="text-slate-600">Checking step {current + 1} of {STEPS.length}…</span>
         ) : (
@@ -161,7 +161,7 @@ export function TourCheck() {
 
       <ul className="mt-4 space-y-1.5">
         {results.map((r) => (
-          <li key={r.idx} className="rounded-lg border border-slate-200 bg-white p-2.5 text-sm">
+          <li key={r.idx} className="rounded-lg border border-slate-200 bg-surface p-2.5 text-sm">
             <div className="flex items-center gap-2">
               <span className={`rounded px-1.5 py-0.5 text-xs font-bold uppercase ${badge(r.verdict)}`}>{r.verdict}</span>
               <span className="font-medium text-slate-800">{r.idx + 1}. {r.title}</span>

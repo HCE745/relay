@@ -35,7 +35,7 @@ export function ProposalControl({ estimateId, proposal }: { estimateId: string; 
   if (!proposal) {
     return (
       <div className="flex items-center gap-2">
-        <button onClick={create} disabled={busy} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60">{busy ? "…" : "Create proposal"}</button>
+        <button onClick={create} disabled={busy} className="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60">{busy ? "…" : "Create proposal"}</button>
         {error ? <span className="text-xs text-red-600">{error}</span> : null}
       </div>
     )
@@ -44,8 +44,8 @@ export function ProposalControl({ estimateId, proposal }: { estimateId: string; 
     <div className="flex items-center gap-2">
       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Proposal · {proposal.status.toLowerCase()}</span>
       {proposal.status === "DRAFT" ? <button onClick={send} disabled={busy} className="rounded-lg bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">Send</button> : null}
-      <button onClick={copy} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{copied ? "Copied" : "Copy link"}</button>
-      <a href={`/api/proposals/${proposal.id}/pdf`} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">PDF</a>
+      <button onClick={copy} className="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{copied ? "Copied" : "Copy link"}</button>
+      <a href={`/api/proposals/${proposal.id}/pdf`} className="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">PDF</a>
       {error ? <span className="text-xs text-red-600">{error}</span> : null}
     </div>
   )

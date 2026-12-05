@@ -6,7 +6,7 @@ export default async function ResetPasswordPage({ searchParams }: { searchParams
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-100 p-4">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-sm ring-1 ring-slate-200">
+      <div className="w-full max-w-sm rounded-2xl bg-surface p-8 shadow-sm ring-1 ring-slate-200">
         <h1 className="mb-1 text-xl font-semibold text-slate-900">Choose a new password</h1>
         {token ? (
           <ResetForm token={token} />

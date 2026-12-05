@@ -22,7 +22,7 @@ export function CollectionsHoldToggle({ invoiceId, held }: { invoiceId: string; 
       <button
         onClick={toggle}
         disabled={busy}
-        className={`rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${held ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
+        className={`rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${held ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100" : "border-slate-300 bg-surface text-slate-700 hover:bg-slate-50"}`}
       >
         {held ? "Resume collections" : "Hold collections"}
       </button>

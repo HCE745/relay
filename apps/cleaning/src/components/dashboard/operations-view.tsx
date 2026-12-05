@@ -50,7 +50,7 @@ export function OperationsView({ ops, tz }: { ops: Ops; tz: string }) {
       {/* Week at a glance */}
       <div className="grid grid-cols-7 gap-1.5">
         {ops.week.map((d) => (
-          <Link key={d.dateIso} href="/schedule" className={`rounded-xl border px-2 py-2 text-center transition hover:border-brand ${d.isToday ? "border-brand bg-brand-50" : "border-slate-200 bg-white"}`}>
+          <Link key={d.dateIso} href="/schedule" className={`rounded-xl border px-2 py-2 text-center transition hover:border-brand ${d.isToday ? "border-brand bg-brand-50" : "border-slate-200 bg-surface"}`}>
             <div className={`text-[11px] font-semibold uppercase ${d.isToday ? "text-brand-700" : "text-slate-400"}`}>{d.label}</div>
             <div className="text-lg font-semibold tabular-nums text-slate-900">{d.dayNum}</div>
             <div className="text-[11px] text-slate-500">{d.count === 0 ? "—" : `${d.completed}/${d.count}`}</div>

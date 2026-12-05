@@ -28,7 +28,7 @@ export function BookingForm({ slug, orgName }: { slug: string; orgName: string }
 
   if (state === "done") {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-surface p-6 text-center shadow-sm">
         <p className="text-base font-semibold text-slate-900">Thanks, we got your request!</p>
         <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">A member of the {orgName} team will reach out shortly to confirm details and provide a quote.</p>
       </div>
@@ -44,7 +44,7 @@ export function BookingForm({ slug, orgName }: { slug: string; orgName: string }
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
       {/* Honeypot — hidden from humans; bots fill it and are dropped. */}
       <div className="absolute left-[-9999px]" aria-hidden><label>Website<input name="website" tabIndex={-1} autoComplete="off" value={v.website} onChange={set("website")} /></label></div>
       <label className="block text-sm"><span className="mb-1 block font-medium text-slate-600">Your name *</span><input required value={v.contactName} onChange={set("contactName")} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base" /></label>

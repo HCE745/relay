@@ -135,7 +135,7 @@ export function CommandPalette({ nav }: { nav: NavItem[] }) {
     <div className="fixed inset-0 z-[9500] cln-animate-overlay" role="dialog" aria-modal="true" aria-label="Command palette" onMouseDown={() => setOpen(false)}>
       <div className="absolute inset-0 bg-slate-900/40" />
       <div className="relative mx-auto mt-[12vh] w-[92vw] max-w-xl cln-animate-pop" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-lg">
           <input
             ref={inputRef}
             value={query}

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next"
 import { cookies } from "next/headers"
 import { Playfair_Display } from "next/font/google"
-import { THEME_COOKIE, normalizeTheme } from "@/lib/theme"
+import { THEME_COOKIE, normalizeTheme, MODE_COOKIE, normalizeMode } from "@/lib/theme"
 import "./globals.css"
 import { BRAND } from "@/lib/brand"
 
@@ -31,10 +31,13 @@ export const viewport: Viewport = {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // Per-user theme from a cookie, applied server-side so there's no flash.
-  const theme = normalizeTheme((await cookies()).get(THEME_COOKIE)?.value)
+  // Per-user theme + light/dark mode from cookies, applied server-side so there's
+  // no flash. "system" defers to the OS via a prefers-color-scheme media query.
+  const jar = await cookies()
+  const theme = normalizeTheme(jar.get(THEME_COOKIE)?.value)
+  const mode = normalizeMode(jar.get(MODE_COOKIE)?.value)
   return (
-    <html lang="en" data-theme={theme} className={playfair.variable}>
+    <html lang="en" data-theme={theme} data-mode={mode} className={playfair.variable}>
       <body className="font-sans antialiased">{children}</body>
     </html>
   )

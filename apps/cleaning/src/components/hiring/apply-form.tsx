@@ -30,7 +30,7 @@ export function ApplyForm({ slug, orgName, postings, fixedPostingId, source }: {
 
   if (done) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-surface p-6 text-center shadow-sm">
         <p className="text-base font-semibold text-slate-900">Thanks for applying!</p>
         <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">The {orgName} hiring team will review your application and reach out if there&apos;s a fit.</p>
       </div>
@@ -38,7 +38,7 @@ export function ApplyForm({ slug, orgName, postings, fixedPostingId, source }: {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
       {/* Honeypot — hidden from humans; bots fill it and are dropped. */}
       <div className="absolute left-[-9999px]" aria-hidden><label>Website<input name="website" tabIndex={-1} autoComplete="off" value={v.website} onChange={set("website")} /></label></div>
       <label className="block text-sm"><span className="mb-1 block font-medium text-slate-600">Your name *</span><input required value={v.name} onChange={set("name")} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base" /></label>

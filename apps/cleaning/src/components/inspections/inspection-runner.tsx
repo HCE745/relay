@@ -56,7 +56,7 @@ export function InspectionRunner(props: {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-4">
+      <div className="rounded-2xl border border-slate-200 bg-surface p-4">
         <div className="text-lg font-semibold text-slate-900">{props.templateName}</div>
         <div className="text-sm text-slate-500">
           {props.customerName} · {props.siteName}
@@ -71,7 +71,7 @@ export function InspectionRunner(props: {
       </div>
 
       {props.canEdit ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="rounded-2xl border border-slate-200 bg-surface p-4">
           <label className="mb-1 block text-sm font-medium text-slate-700">Overall comments</label>
           <textarea
             value={comments}
@@ -131,7 +131,7 @@ function ItemRow({ inspectionId, item, disabled }: { inspectionId: string; item:
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-3">
+    <div className="rounded-2xl border border-slate-200 bg-surface p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="flex-1">
           <div className="text-sm font-medium text-slate-800">

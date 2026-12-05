@@ -65,7 +65,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
               <div className="flex items-center gap-2">
                 <a
                   href={`/api/invoices/${invoice.id}/pdf`}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Download PDF
                 </a>

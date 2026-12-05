@@ -57,7 +57,7 @@ export function StationLogClient({ stationId, stationName, frequent, others }: {
       <div className="space-y-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">At this station</h2>
         {frequent.length === 0 ? <p className="text-sm text-slate-400">Nothing recorded here yet — add from the full list below.</p> : frequent.map((s) => (
-          <div key={s.id} className="rounded-2xl border border-slate-200 bg-white p-3">
+          <div key={s.id} className="rounded-2xl border border-slate-200 bg-surface p-3">
             <div className="flex items-center justify-between">
               <div className="text-sm font-medium text-slate-900">{s.name}</div>
               {s.onHand != null ? <div className="text-xs text-slate-400">{s.onHand} {s.unit} on hand</div> : null}
@@ -74,7 +74,7 @@ export function StationLogClient({ stationId, stationName, frequent, others }: {
         {picker ? (
           <div className="mt-2 grid grid-cols-1 gap-1.5">
             {others.map((s) => (
-              <div key={s.id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2">
+              <div key={s.id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-surface px-3 py-2">
                 <span className="text-sm text-slate-800">{s.name}</span>
                 <div className="flex gap-1">{ACTIONS.slice(0, 2).map((a) => <button key={a.v} onClick={() => addLine(s.id, a.v)} className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-700">{a.label}</button>)}</div>
               </div>
@@ -88,7 +88,7 @@ export function StationLogClient({ stationId, stationName, frequent, others }: {
         <div className="space-y-2 rounded-2xl border border-brand-200 bg-brand-50/40 p-3">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">To record ({lines.length})</h2>
           {lines.map((l, i) => (
-            <div key={i} className="flex items-center gap-2 rounded-xl bg-white p-2">
+            <div key={i} className="flex items-center gap-2 rounded-xl bg-surface p-2">
               <div className="min-w-0 flex-1 text-sm"><span className="font-medium text-slate-900">{ACTIONS.find((a) => a.v === l.action)?.label}</span> {nameOf(l.supplyId)}</div>
               <button onClick={() => setQty(i, l.quantity - 1)} className="h-8 w-8 rounded-lg bg-slate-100 text-lg">−</button>
               <input inputMode="decimal" value={l.quantity} onChange={(e) => setQty(i, Number(e.target.value) || 0)} className="w-12 rounded-lg border border-slate-300 px-1 py-1 text-center text-sm" />

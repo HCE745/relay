@@ -21,7 +21,7 @@ export function ExportBar() {
         To
         <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="block rounded-lg border border-slate-300 px-2 py-1.5 text-sm" />
       </label>
-      <a href={href} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium hover:bg-slate-50">
+      <a href={href} className="rounded-lg border border-slate-300 bg-surface px-4 py-2 text-sm font-medium hover:bg-slate-50">
         Export approved (CSV)
       </a>
     </div>

@@ -55,17 +55,17 @@ export default async function EstimateDetailPage({ params }: { params: Promise<{
           action={
             <div className="flex flex-col items-end gap-2">
               <div className="flex items-center gap-2">
-                <a href={`/api/estimates/${est.id}/pdf`} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                <a href={`/api/estimates/${est.id}/pdf`} className="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
                   Download PDF
                 </a>
                 <PrintButton />
                 {!converted && canBid ? (
-                  <Link href={`/estimates/${est.id}/bid`} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                  <Link href={`/estimates/${est.id}/bid`} className="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
                     Bid calculator
                   </Link>
                 ) : null}
                 {!converted ? (
-                  <Link href={`/estimates/${est.id}/edit`} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                  <Link href={`/estimates/${est.id}/edit`} className="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
                     Edit
                   </Link>
                 ) : null}

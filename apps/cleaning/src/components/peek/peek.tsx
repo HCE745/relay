@@ -64,7 +64,7 @@ export function PeekHost() {
   return (
     <div className="fixed inset-0 z-[9300]" role="dialog" aria-modal="true" aria-label={data ? `${data.kind} detail` : "Detail"}>
       <div className="absolute inset-0 bg-slate-900/40 cln-animate-overlay" onClick={close} />
-      <div className="absolute inset-y-0 right-0 flex w-full flex-col bg-white shadow-lg cln-animate-panel sm:max-w-md">
+      <div className="absolute inset-y-0 right-0 flex w-full flex-col bg-surface shadow-lg cln-animate-panel sm:max-w-md">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{data?.kind ?? (loading ? "Loading" : "Detail")}</div>

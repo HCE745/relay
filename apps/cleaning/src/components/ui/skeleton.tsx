@@ -21,7 +21,7 @@ export function PageHeaderSkeleton({ action = false }: { action?: boolean }) {
 
 export function TableSkeleton({ rows = 6, cols = 4 }: { rows?: number; cols?: number }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
       <div className="flex gap-4 border-b border-slate-100 bg-slate-50 px-4 py-3">
         {Array.from({ length: cols }).map((_, i) => (
           <Skeleton key={i} className="h-3 flex-1" />
@@ -44,7 +44,7 @@ export function CardGridSkeleton({ count = 9 }: { count?: number }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div key={i} className="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
           <Skeleton className="h-4 w-24" />
           <Skeleton className="mt-3 h-8 w-12" />
         </div>

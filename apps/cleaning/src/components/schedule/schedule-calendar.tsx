@@ -114,8 +114,8 @@ export function ScheduleCalendar(props: Props) {
   }, [shown])
 
   const unassignedCount = shown.filter((j) => j.kind === "job" && j.unassigned).length
-  const filterSelect = "rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-  const navBtn = "inline-flex items-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
+  const filterSelect = "rounded-xl border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-700 shadow-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+  const navBtn = "inline-flex items-center rounded-xl border border-slate-300 bg-surface px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
 
   return (
     <div className="space-y-4">
@@ -130,7 +130,7 @@ export function ScheduleCalendar(props: Props) {
                 <Link
                   key={v}
                   href={href}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium capitalize transition ${active ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium capitalize transition ${active ? "bg-surface text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
                 >
                   {v}
                 </Link>
@@ -170,7 +170,7 @@ export function ScheduleCalendar(props: Props) {
       </div>
 
       {/* Legend + unassigned callout */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-surface px-4 py-2.5 shadow-sm">
         {JOB_STATUS_ORDER.map((s) => (
           <span key={s} className="inline-flex items-center gap-1.5 text-xs text-slate-600">
             <span className={`h-2.5 w-2.5 rounded-full ${JOB_STATUS[s].dot}`} />
@@ -268,7 +268,7 @@ function TimeGrid({
   const minColWidth = view === "day" ? 0 : 132
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-surface shadow-sm">
       <div className="min-w-fit">
         {/* Header row */}
         <div className="flex border-b border-slate-200" style={{ minWidth: view === "week" ? cols.length * minColWidth + 56 : undefined }}>
@@ -337,7 +337,7 @@ function MonthGrid({
 }) {
   const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
       <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
         {WEEKDAYS.map((w) => (<div key={w} className="px-2 py-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-400">{w}</div>))}
       </div>
@@ -347,7 +347,7 @@ function MonthGrid({
           const isToday = d.key === todayKey
           const shownJobs = dayJobs.slice(0, 4)
           return (
-            <div key={d.key} className={`min-h-28 border-b border-l border-slate-100 p-1.5 ${d.inRange ? "bg-white" : "bg-slate-50/60"}`}>
+            <div key={d.key} className={`min-h-28 border-b border-l border-slate-100 p-1.5 ${d.inRange ? "bg-surface" : "bg-slate-50/60"}`}>
               <div className="mb-1 flex justify-end">
                 <span className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${isToday ? "bg-brand text-white" : d.inRange ? "text-slate-600" : "text-slate-300"}`}>{d.dayNum}</span>
               </div>

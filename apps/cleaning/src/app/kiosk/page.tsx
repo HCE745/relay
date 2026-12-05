@@ -139,7 +139,7 @@ export default function KioskPage() {
           <button
             key={m.id}
             onClick={() => open(m)}
-            className={`rounded-xl border p-4 text-left ${m.clockedIn ? "border-emerald-300 bg-emerald-50" : "border-slate-200 bg-white"} hover:border-brand`}
+            className={`rounded-xl border p-4 text-left ${m.clockedIn ? "border-emerald-300 bg-emerald-50" : "border-slate-200 bg-surface"} hover:border-brand`}
           >
             <div className="font-medium text-slate-900">{m.name}</div>
             <div className="mt-1 text-xs text-slate-500">
@@ -153,7 +153,7 @@ export default function KioskPage() {
 
       {selected ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setSelected(null)}>
-          <div className="w-full max-w-sm rounded-t-2xl bg-white p-6 sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-t-2xl bg-surface p-6 sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
             <h2 className="text-lg font-semibold text-slate-900">
               {selected.clockedIn ? "Clock out" : "Clock in"} — {selected.name}
             </h2>

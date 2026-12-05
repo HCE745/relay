@@ -69,12 +69,26 @@
   --elev-lg: 0 18px 44px -14px rgb(10 22 26 / 0.30), 0 2px 6px -2px rgb(10 22 26 / 0.08);
 
   --rule: var(--color-slate-300);
+
+  /* Navigation rail — a deliberately dark chrome in BOTH light and dark mode, so
+     it uses its own semantic tokens instead of the neutral ramp (which inverts in
+     dark mode). This keeps the sidebar dark and its labels legible either way. */
+  --nav-bg: #0f1b20;
+  --nav-fg: #f1f5f6;
+  --nav-muted: #8b98a0;
+  --nav-border: #1d2a31;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
+
+  /* Nav chrome tokens (do not invert in dark mode). */
+  --color-nav: var(--nav-bg);
+  --color-nav-fg: var(--nav-fg);
+  --color-nav-muted: var(--nav-muted);
+  --color-nav-border: var(--nav-border);
 
   /* Neutral ramp + white routed through tokens so bg-white / border-slate-* /
      text-slate-* across the whole app retint per theme and (later) per mode. */
@@ -166,6 +180,78 @@
 :root[data-theme="aubergine"]{--brand:#854b7e;--brand-50:#faf5f9;--brand-100:#f3e7f1;--brand-200:#e6cfe2;--brand-300:#d3abcd;--brand-400:#bb82b2;--brand-500:#a1619a;--brand-600:#854b7e;--brand-700:#6d3d67;--brand-800:#5a3456;--brand-900:#4b2d48;}
 :root[data-theme="carbon"]{--brand:#525a5a;--brand-50:#f4f5f5;--brand-100:#e5e7e7;--brand-200:#cdd1d1;--brand-300:#abb2b2;--brand-400:#828b8b;--brand-500:#656d6d;--brand-600:#525a5a;--brand-700:#454b4b;--brand-800:#3b4040;--brand-900:#2b2f2f;}
 :root[data-theme="petrol"]{--brand:#0c7795;--brand-50:#edfafd;--brand-100:#d0f1f8;--brand-200:#a7e4f0;--brand-300:#6ccfe4;--brand-400:#2fb2cf;--brand-500:#1494b4;--brand-600:#0c7795;--brand-700:#0e6079;--brand-800:#134f63;--brand-900:#144254;}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   DARK MODE. Independent of the color theme: a theme owns the brand ramp, while
+   mode owns surfaces + the neutral ramp. We re-point the SAME tokens the light
+   system defines, so every bg-surface / text-slate-* / border-slate-* across the
+   app shifts coherently — no per-component dark classes. Key decisions:
+     • A deep teal-tinted charcoal (NOT near-black) with clearly layered surfaces.
+     • The neutral (slate) ramp is INVERTED: text steps (600–950) become light,
+       fill/line steps (50–300) become subtle dark elevations.
+     • --c-white and the brand ramp are left alone, so text-white on buttons stays
+       white and brand tints read as bright accents on dark (like status chips).
+     • The nav rail keeps its own tokens (stays dark), only deepened slightly.
+     • Victorian keeps its bespoke identity — excluded from dark re-skinning.
+   Applied when data-mode="dark", or data-mode="system" + an OS dark preference.
+   ───────────────────────────────────────────────────────────────────────── */
+/* Forced dark (data-mode="dark"). */
+:root[data-mode="dark"]:not([data-theme="victorian"]) {
+  color-scheme: dark;
+
+  --background: #111a1d;
+  --surface: #1a2529;
+  --foreground: #e9eff1;
+
+  --c-slate-50: #1a2529;
+  --c-slate-100: #212d31;
+  --c-slate-200: #2c383d;
+  --c-slate-300: #3b474c;
+  --c-slate-400: #7f8d93;
+  --c-slate-500: #9aa7ad;
+  --c-slate-600: #b3bfc4;
+  --c-slate-700: #cad3d7;
+  --c-slate-800: #dde4e7;
+  --c-slate-900: #eef3f4;
+  --c-slate-950: #f8fafb;
+
+  --nav-bg: #0c1518;
+  --nav-fg: #eef3f4;
+  --nav-muted: #86959c;
+  --nav-border: #243036;
+
+  --elev-sm: 0 1px 2px rgb(0 0 0 / 0.45), 0 1px 1px rgb(0 0 0 / 0.35);
+  --elev-md: 0 6px 18px -6px rgb(0 0 0 / 0.55), 0 2px 6px -3px rgb(0 0 0 / 0.4);
+  --elev-lg: 0 20px 48px -16px rgb(0 0 0 / 0.65), 0 3px 8px -3px rgb(0 0 0 / 0.45);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-mode="system"]:not([data-theme="victorian"]) {
+    --background: #111a1d;
+    --surface: #1a2529;
+    --foreground: #e9eff1;
+
+    --c-slate-50: #1a2529;
+    --c-slate-100: #212d31;
+    --c-slate-200: #2c383d;
+    --c-slate-300: #3b474c;
+    --c-slate-400: #7f8d93;
+    --c-slate-500: #9aa7ad;
+    --c-slate-600: #b3bfc4;
+    --c-slate-700: #cad3d7;
+    --c-slate-800: #dde4e7;
+    --c-slate-900: #eef3f4;
+    --c-slate-950: #f8fafb;
+
+    --nav-bg: #0c1518;
+    --nav-fg: #eef3f4;
+    --nav-muted: #86959c;
+    --nav-border: #243036;
+
+    --elev-sm: 0 1px 2px rgb(0 0 0 / 0.45), 0 1px 1px rgb(0 0 0 / 0.35);
+    --elev-md: 0 6px 18px -6px rgb(0 0 0 / 0.55), 0 2px 6px -3px rgb(0 0 0 / 0.4);
+    --elev-lg: 0 20px 48px -16px rgb(0 0 0 / 0.65), 0 3px 8px -3px rgb(0 0 0 / 0.45);
+  }
+}
 
 html,
 body {

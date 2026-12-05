@@ -166,7 +166,7 @@ export function FeedbackDialog({ mode, onClose }: { mode: "BUG" | "FEATURE"; onC
     // never clipped at the top of the viewport; the body scrolls internally too.
     <div className="fixed inset-0 z-[9500] overflow-y-auto bg-slate-900/50" onClick={onClose}>
       <div className="flex min-h-full items-end justify-center p-0 sm:items-center sm:p-4">
-      <div className="flex max-h-[100dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="flex max-h-[100dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-3.5">
           <h2 className="text-base font-semibold text-slate-900">{isBug ? "Report a bug" : "Request a feature"}</h2>
           <button onClick={onClose} aria-label="Close" className="rounded p-1 text-slate-400 hover:text-slate-700">
@@ -204,17 +204,17 @@ export function FeedbackDialog({ mode, onClose }: { mode: "BUG" | "FEATURE"; onC
                 {canCapture ? (
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={captureScreenshot} disabled={!!busy || recording}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                      className="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
                       {busy === "shot" ? "Capturing…" : "📸 Capture screenshot"}
                     </button>
                     {recording ? (
                       <button type="button" onClick={stopRecording}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700">
-                        <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> Stop recording
+                        <span className="h-2 w-2 animate-pulse rounded-full bg-surface" /> Stop recording
                       </button>
                     ) : (
                       <button type="button" onClick={startRecording} disabled={!!busy}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                        className="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
                         🎥 Record screen
                       </button>
                     )}

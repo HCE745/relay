@@ -57,7 +57,7 @@ export function ImportClient({ batches, latestId }: { batches: Batch[]; latestId
             <h2 className="text-sm font-semibold text-slate-700">Upload a CSV</h2>
             <p className="text-xs text-slate-400">Customers, their sites and a contact: one row per site.</p>
           </div>
-          <a href="/api/import/customers/template" className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Download template</a>
+          <a href="/api/import/customers/template" className="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Download template</a>
         </div>
         <input type="file" accept=".csv,text/csv" onChange={onFile} className="mt-3 block text-sm" />
         <div className="mt-3 flex gap-2">

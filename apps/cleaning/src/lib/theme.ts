@@ -22,3 +22,22 @@ export const DEFAULT_THEME: ThemeId = "default"
 export function normalizeTheme(value: string | undefined | null): ThemeId {
   return THEMES.some((t) => t.id === value) ? (value as ThemeId) : DEFAULT_THEME
 }
+
+// Light / Dark / System are independent of the color scheme (theme). A theme sets
+// the brand ramp; a mode sets surfaces + the neutral ramp (see globals.css). Mode
+// is stored in its own cookie and applied via data-mode on <html>. "system" leaves
+// the decision to the OS through a prefers-color-scheme media query.
+export const MODES = [
+  { id: "light", label: "Light", description: "Bright surfaces — the default." },
+  { id: "dark", label: "Dark", description: "Dimmed, low-glare surfaces." },
+  { id: "system", label: "System", description: "Match your device setting." },
+] as const
+
+export type ModeId = (typeof MODES)[number]["id"]
+export const MODE_COOKIE = "cln-mode"
+export const DEFAULT_MODE: ModeId = "light"
+
+/** Narrow an untrusted cookie value to a known mode id. */
+export function normalizeMode(value: string | undefined | null): ModeId {
+  return MODES.some((m) => m.id === value) ? (value as ModeId) : DEFAULT_MODE
+}

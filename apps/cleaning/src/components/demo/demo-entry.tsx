@@ -35,7 +35,7 @@ export function DemoEntry({ mode }: { mode: "enter" | "reseed" }) {
       {state?.error ? <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p> : null}
 
       {mode === "reseed" && !confirming ? (
-        <button type="button" onClick={() => setConfirming(true)} className="w-full rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-semibold text-slate-700">
+        <button type="button" onClick={() => setConfirming(true)} className="w-full rounded-xl border border-slate-300 bg-surface py-2.5 text-sm font-semibold text-slate-700">
           Reseed demo data…
         </button>
       ) : (

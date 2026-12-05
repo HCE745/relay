@@ -20,12 +20,12 @@ export default async function PublicJobsPage({ params }: { params: Promise<{ slu
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">Open positions</h1>
       </div>
       {postings.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 shadow-sm">No open positions right now. Please check back soon.</div>
+        <div className="rounded-2xl border border-slate-200 bg-surface p-6 text-center text-sm text-slate-500 shadow-sm">No open positions right now. Please check back soon.</div>
       ) : (
         <ul className="space-y-3">
           {postings.map((p) => (
             <li key={p.id}>
-              <Link href={`/careers/${slug}/${p.id}`} className="block rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand hover:shadow-md">
+              <Link href={`/careers/${slug}/${p.id}`} className="block rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm transition hover:border-brand hover:shadow-md">
                 <div className="font-semibold text-slate-900">{p.title}</div>
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-slate-500">
                   {p.employmentType ? <span>{p.employmentType}</span> : null}

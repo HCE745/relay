@@ -19,7 +19,7 @@ export function HelpLaunchers() {
               key={flow.id}
               data-action="start-cln-tutorial"
               data-flow={flow.id}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-left hover:border-brand-300 hover:bg-brand-50/40"
+              className="rounded-xl border border-slate-200 bg-surface px-4 py-3 text-left hover:border-brand-300 hover:bg-brand-50/40"
             >
               <div className="text-sm font-semibold text-slate-900">{flow.label}</div>
               <div className="text-xs text-slate-500">{flow.description}</div>

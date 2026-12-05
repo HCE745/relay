@@ -26,7 +26,7 @@ export function SupervisorSelect({ endpoint, current, supervisors, label = "Supe
   return (
     <label className="flex items-center gap-2 text-sm">
       <span className="text-slate-500">{label}:</span>
-      <select value={value} onChange={(e) => save(e.target.value)} disabled={busy} className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm">
+      <select value={value} onChange={(e) => save(e.target.value)} disabled={busy} className="rounded-lg border border-slate-300 bg-surface px-2 py-1 text-sm">
         <option value="">Unassigned</option>
         {supervisors.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.role.toLowerCase()})</option>)}
       </select>

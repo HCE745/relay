@@ -39,7 +39,7 @@ export default async function HiringPage() {
         action={<NewPostingButton />}
       />
       {careersPath ? (
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm shadow-sm">
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-surface px-4 py-2.5 text-sm shadow-sm">
           <span className="text-slate-500">Public careers page:</span>
           <Link href={careersPath} target="_blank" className="font-medium text-brand hover:underline">{careersPath}</Link>
           <span className="text-xs text-slate-400">Indexed by Google for Jobs. Share a posting&apos;s link anywhere (Indeed, LinkedIn, texts). No partnership needed.</span>

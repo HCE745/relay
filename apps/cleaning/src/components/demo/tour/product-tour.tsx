@@ -232,7 +232,7 @@ export function ProductTour({ isDemo }: { isDemo: boolean }) {
       )}
 
       {/* Tooltip card — clicks inside must not close the tour. */}
-      <div style={pos} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div style={pos} className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-slate-100 px-4 pb-2.5 pt-3">
           <span className="shrink-0 text-xs font-medium text-slate-400">Step {idx + 1} of {total}</span>
           <div className="h-1 flex-1 overflow-hidden rounded-full bg-slate-100">

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { THEMES, THEME_COOKIE, normalizeTheme, type ThemeId } from "@/lib/theme"
+import { THEMES, THEME_COOKIE, normalizeTheme, type ThemeId, MODES, MODE_COOKIE, type ModeId } from "@/lib/theme"
 
 // Applies a theme immediately (data-theme on <html>) and persists it in a
 // cookie, so the server re-renders with the right theme on the next load (no
@@ -60,7 +60,7 @@ export function ThemeSwitcher({ current, variant = "settings" }: { current: Them
             aria-checked={active}
             onClick={() => choose(t.id)}
             className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${
-              active ? "border-brand bg-brand-50" : "border-slate-200 bg-white hover:border-slate-300"
+              active ? "border-brand bg-brand-50" : "border-slate-200 bg-surface hover:border-slate-300"
             }`}
           >
             <span className="mt-0.5 flex shrink-0 overflow-hidden rounded-md ring-1 ring-slate-300" aria-hidden="true">
@@ -75,6 +75,44 @@ export function ThemeSwitcher({ current, variant = "settings" }: { current: Them
               </span>
               <span className="mt-0.5 block text-sm text-slate-500">{t.description}</span>
             </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// Light / Dark / System — applied immediately (data-mode on <html>) and persisted
+// in its own cookie so the server re-renders in the right mode with no flash.
+function applyMode(id: ModeId) {
+  if (typeof document === "undefined") return
+  document.documentElement.dataset.mode = id
+  document.cookie = `${MODE_COOKIE}=${id}; path=/; max-age=31536000; samesite=lax`
+}
+
+export function ModeSwitcher({ current }: { current: ModeId }) {
+  const [mode, setMode] = useState<ModeId>(current)
+  function choose(id: ModeId) {
+    setMode(id)
+    applyMode(id)
+  }
+  return (
+    <div role="radiogroup" aria-label="Appearance mode" className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+      {MODES.map((m) => {
+        const active = mode === m.id
+        return (
+          <button
+            key={m.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => choose(m.id)}
+            title={m.description}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${
+              active ? "bg-surface text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            {m.label}
           </button>
         )
       })}

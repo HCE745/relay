@@ -44,7 +44,7 @@ export function HelpMenu({ isPlatformAdmin = false }: { isPlatformAdmin?: boolea
       </button>
 
       {open ? (
-        <div role="menu" className="absolute right-0 z-50 mt-1 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+        <div role="menu" className="absolute right-0 z-50 mt-1 w-56 overflow-hidden rounded-xl border border-slate-200 bg-surface py-1 shadow-xl">
           <Link href="/help" onClick={() => setOpen(false)} className={item}>
             <BookOpenIcon className="h-4 w-4 text-slate-400" /> Help Center
           </Link>

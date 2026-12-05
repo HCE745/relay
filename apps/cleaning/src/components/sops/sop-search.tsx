@@ -50,15 +50,15 @@ export function SopSearch({ readerBase, autoFocus }: { readerBase: string; autoF
         onChange={(e) => setQ(e.target.value)}
         placeholder="Search procedures (e.g. chemical spill, floor buffer)…"
         aria-label="Search SOP sections"
-        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/25"
+        className="w-full rounded-xl border border-slate-300 bg-surface px-4 py-3 text-base text-slate-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/25"
       />
       {q.trim() ? (
         <ul className="mt-3 space-y-2">
           {hits.length === 0 ? (
-            <li className="rounded-xl border border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-400">{loading ? "Searching…" : "No matching procedures"}</li>
+            <li className="rounded-xl border border-slate-200 bg-surface px-4 py-6 text-center text-sm text-slate-400">{loading ? "Searching…" : "No matching procedures"}</li>
           ) : hits.map((h) => (
             <li key={h.sectionId}>
-              <button onClick={() => open(h)} className="block w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-left transition hover:border-brand hover:shadow-sm">
+              <button onClick={() => open(h)} className="block w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 text-left transition hover:border-brand hover:shadow-sm">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold text-slate-900">{h.sopTitle}</span>
                   <span className="text-slate-300">·</span>

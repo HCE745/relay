@@ -26,7 +26,7 @@ export default async function DemoLandingPage() {
           Your demo is a private sandbox; click around and change anything. It disappears after 24 hours.
         </p>
 
-        <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="mt-8 rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">
           {session ? (
             <div className="space-y-5">
               <div className="rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-800">

@@ -30,7 +30,7 @@ export function SharePayLink({ invoiceId }: { invoiceId: string }) {
           <button onClick={copy} className="rounded-lg bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white">{copied ? "Copied" : "Copy"}</button>
         </>
       ) : (
-        <button onClick={generate} disabled={busy} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60">
+        <button onClick={generate} disabled={busy} className="rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60">
           {busy ? "…" : "Pay link"}
         </button>
       )}

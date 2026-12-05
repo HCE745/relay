@@ -28,7 +28,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative z-10 w-full max-w-lg rounded-2xl bg-white shadow-xl"
+        className="relative z-10 w-full max-w-lg rounded-2xl bg-surface shadow-xl"
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
           <h2 className="text-base font-semibold text-slate-900">{title}</h2>

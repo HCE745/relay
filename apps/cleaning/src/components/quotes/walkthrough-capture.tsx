@@ -45,7 +45,7 @@ export function WalkthroughCapture() {
         <p className="mt-3 text-sm text-slate-500">Open it in Quotes to convert to an estimate and price it with the bid calculator.</p>
         <div className="mt-4 flex justify-center gap-2">
           <Link href="/quotes" className="rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white">Back to Quotes</Link>
-          <button onClick={() => { setDoneId(null); setAreas([blank()]); setContactName(""); setContactPhone(""); setAddress("") }} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700">New walkthrough</button>
+          <button onClick={() => { setDoneId(null); setAreas([blank()]); setContactName(""); setContactPhone(""); setAddress("") }} className="rounded-xl border border-slate-300 bg-surface px-4 py-2 text-sm font-medium text-slate-700">New walkthrough</button>
         </div>
       </Card>
     )

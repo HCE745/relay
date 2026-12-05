@@ -10,7 +10,7 @@ export function TutorialPicker({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-[9500] overflow-y-auto bg-slate-900/50" onClick={onClose}>
       <div className="flex min-h-full items-end justify-center p-0 sm:items-center sm:p-4">
-      <div className="flex max-h-[100dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="flex max-h-[100dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
           <h2 className="text-base font-semibold text-slate-900">Guided tutorials</h2>
           <button onClick={onClose} aria-label="Close" className="rounded p-1 text-slate-400 hover:text-slate-700">

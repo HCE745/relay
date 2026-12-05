@@ -42,5 +42,5 @@ export default async function PublicPayPage({ params, searchParams }: { params: 
 }
 
 function Card({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">{children}</div>
+  return <div className="rounded-2xl border border-slate-200 bg-surface p-6 shadow-sm">{children}</div>
 }

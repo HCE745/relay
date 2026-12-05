@@ -90,7 +90,7 @@ export function ComplaintInvestigation({ dto }: { dto: ComplaintDto }) {
       </div>
 
       {isAllegation ? (
-        <p className="rounded-lg bg-white/70 px-3 py-2 text-xs text-slate-600">
+        <p className="rounded-lg bg-surface/70 px-3 py-2 text-xs text-slate-600">
           A customer complaint is an <strong>allegation</strong> until it is investigated. It does not count against any employee&apos;s
           record, and only a <strong>substantiated</strong> finding may ever contribute to performance.
         </p>
@@ -165,7 +165,7 @@ export function ComplaintInvestigation({ dto }: { dto: ComplaintDto }) {
       <div>
         <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Corrective work</div>
         {dto.corrective ? (
-          <div className="rounded-lg bg-white/70 px-3 py-2 text-sm text-slate-700">
+          <div className="rounded-lg bg-surface/70 px-3 py-2 text-sm text-slate-700">
             {dto.corrective.isCorrective ? "Corrective work order" : "Work order"} · <span className="font-medium">{dto.corrective.status}</span>
             {dto.corrective.assigneeName ? ` · ${dto.corrective.assigneeName}` : " · unassigned"}
             <p className="mt-1 text-xs text-slate-500">Track rework to completion and verification in Work orders.</p>

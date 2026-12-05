@@ -82,7 +82,7 @@ function SiteRequirements({ sites }: { sites: Site[] }) {
       <Field label="Site" htmlFor="r-site"><Select id="r-site" value={siteId} onChange={(e) => onSite(e.target.value)}>{sites.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}</Select></Field>
       <div className="flex flex-wrap gap-2">
         {CREDENTIAL_TYPES.map((t) => (
-          <label key={t} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm ${selected.has(t) ? "border-brand bg-brand-50 text-brand-800" : "border-slate-300 bg-white text-slate-600"}`}>
+          <label key={t} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm ${selected.has(t) ? "border-brand bg-brand-50 text-brand-800" : "border-slate-300 bg-surface text-slate-600"}`}>
             <input type="checkbox" checked={selected.has(t)} onChange={() => toggle(t)} className="h-4 w-4" />
             {CREDENTIAL_TYPE_LABELS[t]}
           </label>

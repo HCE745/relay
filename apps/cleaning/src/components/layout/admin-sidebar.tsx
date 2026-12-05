@@ -100,7 +100,7 @@ export function AdminSidebar({
         return (
           <div key={`${item.key}:${item.href}`}>
             {showSection ? (
-              <div className="nav-collapsible px-3 pb-1 pt-5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="nav-collapsible px-3 pb-1 pt-5 text-[11px] font-semibold uppercase tracking-wider text-nav-muted">
                 {item.section}
               </div>
             ) : null}
@@ -112,10 +112,10 @@ export function AdminSidebar({
               className={`nav-link flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${
                 active
                   ? "bg-brand-700 text-white shadow-sm"
-                  : "text-slate-300 hover:bg-white/10 hover:text-white"
+                  : "text-nav-muted hover:bg-white/10 hover:text-nav-fg"
               }`}
             >
-              <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? "text-white" : "text-slate-400"}`} />
+              <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? "text-white" : "text-nav-muted"}`} />
               <span className="nav-collapsible">{item.label}</span>
             </Link>
           </div>
@@ -129,7 +129,7 @@ export function AdminSidebar({
       <Wordmark tone="onDark" size={32} showName={false} />
       <div className="nav-collapsible">
         <div className="cln-display text-sm font-semibold text-white">{BRAND.name}</div>
-        <div className="text-[11px] uppercase tracking-wide text-slate-400">{packageTier}</div>
+        <div className="text-[11px] uppercase tracking-wide text-nav-muted">{packageTier}</div>
       </div>
     </div>
   )
@@ -142,25 +142,25 @@ export function AdminSidebar({
         type="button"
         title="Search (⌘K)"
         onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent("cln:open-palette")) }}
-        className="nav-link flex w-full items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2 text-sm text-slate-300 transition hover:bg-white/10 hover:text-white"
+        className="nav-link flex w-full items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2 text-sm text-nav-muted transition hover:bg-white/10 hover:text-nav-fg"
       >
-        <span className="flex items-center gap-2"><SearchIcon className="h-[18px] w-[18px] shrink-0 text-slate-400" /> <span className="nav-collapsible">Search</span></span>
-        <kbd className="nav-collapsible rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">⌘K</kbd>
+        <span className="flex items-center gap-2"><SearchIcon className="h-[18px] w-[18px] shrink-0 text-nav-muted" /> <span className="nav-collapsible">Search</span></span>
+        <kbd className="nav-collapsible rounded border border-nav-border px-1.5 py-0.5 text-[10px] text-nav-muted">⌘K</kbd>
       </button>
     </div>
   )
 
   const footer = (
-    <div className="border-t border-slate-800 px-4 py-3">
-      <div className="nav-collapsible mb-2 px-1 text-sm text-slate-300">
+    <div className="border-t border-nav-border px-4 py-3">
+      <div className="nav-collapsible mb-2 px-1 text-sm text-nav-muted">
         <div className="font-medium text-white">{user.name}</div>
-        <div className="text-xs text-slate-400">{user.role}</div>
+        <div className="text-xs text-nav-muted">{user.role}</div>
       </div>
       <form action={logout}>
         <button
           type="submit"
           title="Sign out"
-          className="nav-link w-full rounded-lg px-3 py-2 text-left text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
+          className="nav-link w-full rounded-lg px-3 py-2 text-left text-sm text-nav-muted hover:bg-white/10 hover:text-nav-fg"
         >
           <span className="nav-collapsible">Sign out</span>
           <span className="nav-collapsed-only" aria-hidden="true">⎋</span>
@@ -176,7 +176,7 @@ export function AdminSidebar({
       onClick={toggleCollapsed}
       title={collapsed ? "Expand navigation" : "Collapse navigation"}
       aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
-      className="mx-3 mb-1 hidden items-center justify-center rounded-lg py-1.5 text-slate-400 hover:bg-white/10 hover:text-white md:flex"
+      className="mx-3 mb-1 hidden items-center justify-center rounded-lg py-1.5 text-nav-muted hover:bg-white/10 hover:text-nav-fg md:flex"
     >
       {collapsed ? <ChevronRightIcon className="h-4 w-4" /> : <ChevronLeftIcon className="h-4 w-4" />}
     </button>
@@ -185,7 +185,7 @@ export function AdminSidebar({
   return (
     <>
       {/* Mobile top bar */}
-      <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 md:hidden">
+      <div className="flex items-center justify-between border-b border-slate-200 bg-surface px-4 py-3 md:hidden">
         <Wordmark tone="onLight" size={26} />
         <button
           onClick={() => setOpen((v) => !v)}
@@ -197,7 +197,7 @@ export function AdminSidebar({
       </div>
 
       {/* Desktop fixed rail (width driven by data-nav on #admin-shell). */}
-      <aside className="nav-rail fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-slate-900 md:flex">
+      <aside className="nav-rail fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-nav md:flex">
         {brand}
         {search}
         {links}
@@ -209,7 +209,7 @@ export function AdminSidebar({
       {open ? (
         <div className="fixed inset-0 z-40 md:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-64 flex-col bg-slate-900">
+          <aside className="absolute inset-y-0 left-0 flex w-64 flex-col bg-nav">
             {brand}
             {search}
             {links}

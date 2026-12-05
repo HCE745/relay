@@ -43,7 +43,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="nav-content">
           {session.isDemo ? <DemoBanner role={session.role} /> : null}
           {/* Contextual top bar: breadcrumbs + the active workspace's sub-nav. */}
-          <div className="sticky top-0 z-20 border-b border-slate-200 bg-white/85 px-4 backdrop-blur sm:px-6 lg:px-8">
+          <div className="sticky top-0 z-20 border-b border-slate-200 bg-surface/85 px-4 backdrop-blur sm:px-6 lg:px-8">
             <div className="mx-auto flex h-12 max-w-[1400px] items-center justify-between gap-3">
               <Breadcrumbs nav={navClient} />
               <HelpMenu isPlatformAdmin={isPlatformAdmin(session)} />

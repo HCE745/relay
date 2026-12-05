@@ -114,7 +114,7 @@ export function BillingActions({
           type="button"
           onClick={openPortal}
           disabled={busy !== null}
-          className="mt-4 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+          className="mt-4 rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
         >
           {busy === "portal" ? "Opening…" : "Manage billing & payment method"}
         </button>

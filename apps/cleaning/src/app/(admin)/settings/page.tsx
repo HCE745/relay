@@ -2,8 +2,8 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 import { cookies } from "next/headers"
 import { getSession } from "@/lib/session"
-import { THEME_COOKIE, normalizeTheme } from "@/lib/theme"
-import { ThemeSwitcher } from "@/components/theme/theme-switcher"
+import { THEME_COOKIE, normalizeTheme, MODE_COOKIE, normalizeMode } from "@/lib/theme"
+import { ThemeSwitcher, ModeSwitcher } from "@/components/theme/theme-switcher"
 import { canManageOrg, canManageAccounts } from "@/lib/rbac"
 import { getOrgSettings } from "@/lib/data/org"
 import { getSetupProgress } from "@/lib/data/setup"
@@ -37,7 +37,9 @@ export default async function SettingsPage() {
   const showBurden = isOrgAdmin && (await orgHasCapability(session.organizationId, "workforce.laborCosting"))
   const showWorkVerification = isOrgAdmin && (await orgHasCapability(session.organizationId, "operations.workVerification"))
 
-  const theme = normalizeTheme((await cookies()).get(THEME_COOKIE)?.value)
+  const jar = await cookies()
+  const theme = normalizeTheme(jar.get(THEME_COOKIE)?.value)
+  const mode = normalizeMode(jar.get(MODE_COOKIE)?.value)
   const canSetup = canManageAccounts(session.role)
   const [setup, setupDismissed] = canSetup
     ? await Promise.all([getSetupProgress(session.organizationId), isSetupGuideDismissed()])
@@ -67,7 +69,12 @@ export default async function SettingsPage() {
 
       <Card className="p-6">
         <h2 className="mb-1 text-sm font-semibold text-slate-700">Appearance</h2>
-        <p className="mb-3 text-sm text-slate-500">Choose a theme for your workspace. Saved to your browser and applied everywhere.</p>
+        <p className="mb-3 text-sm text-slate-500">Choose a color scheme and light/dark mode for your workspace. Saved to your browser and applied everywhere.</p>
+        <div className="mb-5">
+          <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400">Mode</div>
+          <ModeSwitcher current={mode} />
+        </div>
+        <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400">Color scheme</div>
         <ThemeSwitcher current={theme} variant="settings" />
       </Card>
 
@@ -104,7 +111,7 @@ export default async function SettingsPage() {
             <form action={restoreSetupGuide} className="mt-3">
               <button
                 type="submit"
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                className="rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
               >
                 Show setup guide on dashboard
               </button>

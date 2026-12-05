@@ -46,7 +46,7 @@ export function MessageThread({ endpoint, mine }: { endpoint: string; mine: "STA
         ) : (
           msgs.map((m) => (
             <div key={m.id} className={`flex ${m.sender === mine ? "justify-end" : "justify-start"}`}>
-              <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${m.sender === mine ? "bg-brand-700 text-white" : "bg-white text-slate-800 ring-1 ring-slate-200"}`}>
+              <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${m.sender === mine ? "bg-brand-700 text-white" : "bg-surface text-slate-800 ring-1 ring-slate-200"}`}>
                 <div className="whitespace-pre-wrap">{m.body}</div>
                 <div className={`mt-0.5 text-[10px] ${m.sender === mine ? "text-white/70" : "text-slate-400"}`}>{new Date(m.createdAt).toLocaleString()}</div>
               </div>

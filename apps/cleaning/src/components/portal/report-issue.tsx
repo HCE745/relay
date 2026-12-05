@@ -31,7 +31,7 @@ export function ReportIssue({ sites }: { sites: Site[] }) {
   if (!open) return <button onClick={() => { setOpen(true); setDone(false) }} className="rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white">Report an issue</button>
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold text-slate-800">Report an issue</h3>
         <button type="button" onClick={() => setOpen(false)} className="text-sm text-slate-400">Close</button>

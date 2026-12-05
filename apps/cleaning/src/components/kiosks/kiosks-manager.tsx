@@ -87,7 +87,7 @@ export function KiosksManager({ kiosks, sites, pins }: { kiosks: KioskRow[]; sit
         <Card className="border-emerald-200 bg-emerald-50/60 p-4 text-sm">
           <p className="font-medium text-emerald-900">Device activation token (shown once — copy it now):</p>
           <div className="mt-2 flex items-center gap-2">
-            <code className="break-all rounded bg-white px-2 py-1 text-xs text-slate-800">
+            <code className="break-all rounded bg-surface px-2 py-1 text-xs text-slate-800">
               {token.id}:{token.token}
             </code>
             <button

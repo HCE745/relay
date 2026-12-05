@@ -55,7 +55,7 @@ export default async function MySopsPage() {
           <ul className="space-y-2">
             {applicable.map((s) => (
               <li key={s.id}>
-                <Link href={`/my-sops/${s.id}`} className="block rounded-2xl border border-slate-200 bg-white p-4 active:bg-slate-50">
+                <Link href={`/my-sops/${s.id}`} className="block rounded-2xl border border-slate-200 bg-surface p-4 active:bg-slate-50">
                   <div className="font-semibold text-slate-900">{s.title}</div>
                   <div className="text-xs text-slate-500">{titleize(s.category)}{s.requiresAck ? " · acknowledgment required" : ""}</div>
                 </Link>

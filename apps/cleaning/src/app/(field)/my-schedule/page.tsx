@@ -34,7 +34,7 @@ export default async function MySchedulePage() {
       </div>
 
       {jobs.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-surface p-8 text-center">
           <p className="text-sm font-medium text-slate-700">Nothing scheduled</p>
           <p className="mt-1 text-sm text-slate-500">You have no assigned jobs in the next two weeks.</p>
         </div>
@@ -51,7 +51,7 @@ export default async function MySchedulePage() {
                   const jtz = j.serviceLocation.timezone ?? tz
                   const done = j.checklistItems.filter((c) => c.isComplete).length
                   return (
-                    <Link key={j.id} href={`/job/${j.id}`} className="block rounded-2xl border border-slate-200 bg-white p-4 active:bg-slate-50">
+                    <Link key={j.id} href={`/job/${j.id}`} className="block rounded-2xl border border-slate-200 bg-surface p-4 active:bg-slate-50">
                       <div className="flex items-center justify-between">
                         <span className="text-base font-semibold text-slate-900">{formatTimeInZone(j.scheduledStart, jtz)}</span>
                         <span className="text-xs text-slate-400">{j.checklistItems.length ? `${done}/${j.checklistItems.length}` : ""}</span>

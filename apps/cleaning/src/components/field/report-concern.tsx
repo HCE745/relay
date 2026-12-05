@@ -69,7 +69,7 @@ export function ReportConcern({
     <>
       <button
         onClick={() => setOpen(true)}
-        className="w-full rounded-2xl border border-slate-300 bg-white py-3 text-center text-sm font-semibold text-slate-700 active:bg-slate-50"
+        className="w-full rounded-2xl border border-slate-300 bg-surface py-3 text-center text-sm font-semibold text-slate-700 active:bg-slate-50"
       >
         Report a work or workplace concern
       </button>

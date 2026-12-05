@@ -32,7 +32,7 @@ export default async function MyTimePage() {
       </div>
 
       {entries.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-surface p-8 text-center">
           <p className="text-sm font-medium text-slate-700">No time entries yet</p>
           <p className="mt-1 text-sm text-slate-500">Clock in from a job to start tracking time.</p>
         </div>
@@ -41,7 +41,7 @@ export default async function MyTimePage() {
           {entries.map((e) => {
             const din = DateTime.fromJSDate(e.clockInAt, { zone: tz })
             return (
-              <div key={e.id} className="rounded-2xl border border-slate-200 bg-white p-4">
+              <div key={e.id} className="rounded-2xl border border-slate-200 bg-surface p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold text-slate-900">{din.toFormat("ccc, LLL d")}</span>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_TONE[e.status] ?? "bg-slate-100 text-slate-600"}`}>{e.status}</span>

@@ -109,7 +109,7 @@ export default async function TodayPage() {
       </div>
 
       {hasSops ? (
-        <Link href="/my-sops" className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 active:bg-slate-50">
+        <Link href="/my-sops" className="flex items-center justify-between rounded-2xl border border-slate-200 bg-surface px-4 py-3 active:bg-slate-50">
           <span className="text-sm font-semibold text-slate-800">Procedures &amp; safety</span>
           {outstandingSops > 0
             ? <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">{outstandingSops} to acknowledge</span>
@@ -118,14 +118,14 @@ export default async function TodayPage() {
       ) : null}
 
       {hasPerformance ? (
-        <Link href="/my-work" className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 active:bg-slate-50">
+        <Link href="/my-work" className="flex items-center justify-between rounded-2xl border border-slate-200 bg-surface px-4 py-3 active:bg-slate-50">
           <span className="text-sm font-semibold text-slate-800">My work history</span>
           <span className="text-xs text-slate-400">Completion &amp; quality →</span>
         </Link>
       ) : null}
 
       {jobs.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-surface p-8 text-center">
           <p className="text-sm font-medium text-slate-700">No jobs assigned today</p>
           <p className="mt-1 text-sm text-slate-500">Check back later or contact your supervisor.</p>
         </div>
@@ -140,7 +140,7 @@ export default async function TodayPage() {
       {canCoverage ? <TimeOffRequest /> : null}
 
       {hasNotifications ? (
-        <details className="rounded-2xl border border-slate-200 bg-white p-4">
+        <details className="rounded-2xl border border-slate-200 bg-surface p-4">
           <summary className="cursor-pointer text-sm font-semibold text-slate-700">Notification preferences</summary>
           <div className="mt-3">
             <NotificationPrefs initial={cleanerPrefs} smsAvailable={isSmsConfigured()} />

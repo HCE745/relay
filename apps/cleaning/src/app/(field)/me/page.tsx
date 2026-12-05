@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic"
 
 function Row({ href, label, hint, Icon }: { href: string; label: string; hint: string; Icon: (p: { className?: string }) => React.ReactNode }) {
   return (
-    <Link href={href} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 active:bg-slate-50">
+    <Link href={href} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-surface px-4 py-3.5 active:bg-slate-50">
       <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><Icon className="h-5 w-5" /></span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-semibold text-slate-900">{label}</span>
@@ -60,7 +60,7 @@ export default async function FieldMorePage() {
       {notices.length > 0 ? (
         <section className="space-y-2">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Notices</h2>
-          <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
+          <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-surface">
             {notices.map((nt) => (
               <div key={nt.id} className="px-4 py-2.5">
                 <div className="text-sm font-medium text-slate-800">{nt.subject ?? nt.event.replaceAll("_", " ").toLowerCase()}</div>
@@ -77,7 +77,7 @@ export default async function FieldMorePage() {
           {stations.length > 0 ? (
             <div className="grid gap-2 sm:grid-cols-2">
               {stations.map((s) => (
-                <Link key={s.id} href={`/station/${s.id}`} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 active:bg-slate-50">
+                <Link key={s.id} href={`/station/${s.id}`} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-surface px-4 py-3 active:bg-slate-50">
                   <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><BoxIcon className="h-5 w-5" /></span>
                   <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-slate-900">{s.name}</span><span className="block text-xs text-slate-400">Open station log — took / refilled / returned</span></span>
                   <span className="text-slate-300">→</span>
@@ -85,7 +85,7 @@ export default async function FieldMorePage() {
               ))}
             </div>
           ) : null}
-          <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
+          <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-surface px-4 py-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><TagIcon className="h-5 w-5" /></span>
             <div className="text-xs text-slate-500">On a job, use the Supplies panel to log usage (in bottle refills, bags, etc.) and tap <span className="font-medium text-amber-700">Request more</span> when something runs low.</div>
           </div>
@@ -100,13 +100,13 @@ export default async function FieldMorePage() {
       ) : null}
 
       {hasNotifications ? (
-        <details className="rounded-2xl border border-slate-200 bg-white p-4">
+        <details className="rounded-2xl border border-slate-200 bg-surface p-4">
           <summary className="cursor-pointer text-sm font-semibold text-slate-700">Notification preferences</summary>
           <div className="mt-3"><NotificationPrefs initial={cleanerPrefs} smsAvailable={isSmsConfigured()} /></div>
         </details>
       ) : null}
 
-      <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5">
+      <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-surface px-4 py-3.5">
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><HelpCircleIcon className="h-5 w-5" /></span>
         <div>
           <div className="text-sm font-semibold text-slate-900">Help & feedback</div>

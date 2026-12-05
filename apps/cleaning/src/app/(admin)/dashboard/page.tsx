@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
+import { DateTime } from "luxon"
 import { getSession } from "@/lib/session"
 import { canManageAccounts, canAccessAdminRoute } from "@/lib/rbac"
 import { orgHasCapability } from "@/lib/page-guards"
@@ -17,7 +18,6 @@ import { countCredentialAlerts } from "@/lib/data/credentials"
 import { getComplianceConfig } from "@/lib/data/compliance"
 import { getSetupProgress } from "@/lib/data/setup"
 import { isSetupGuideDismissed } from "@/lib/setup-actions"
-import { PageHeader } from "@/components/ui/placeholder"
 import { EngravedDivider } from "@/components/theme/ornament"
 import { Card } from "@/components/ui/controls"
 import { SetupChecklist } from "@/components/dashboard/setup-checklist"
@@ -27,18 +27,36 @@ export const dynamic = "force-dynamic"
 
 type Tile = { label: string; value: number; href: string; alert: boolean }
 
-function MetricTile({ t }: { t: Tile }) {
+// Today's throughput, rendered as an inline stat group in the page header (a BI
+// "pulse" strip) rather than as a row of equal cards.
+function PulseStat({ t, tone }: { t: Tile; tone: "neutral" | "live" | "done" }) {
+  const dot = tone === "live" ? "bg-amber-400" : tone === "done" ? "bg-emerald-500" : "bg-slate-300"
+  return (
+    <Link href={t.href} className="group flex-1 px-4 py-2.5 transition first:pl-5 last:pr-5 hover:bg-slate-50">
+      <div className="flex items-center gap-1.5">
+        <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{t.label}</span>
+      </div>
+      <div className="mt-0.5 text-2xl font-semibold tabular-nums text-slate-900 group-hover:text-brand">{t.value}</div>
+    </Link>
+  )
+}
+
+// One KPI in the business-health ledger. Dense list rows (label left, figure
+// right) with a severity accent on non-zero alerts — not a grid of equal cards.
+function LedgerRow({ t }: { t: Tile }) {
   const alerting = t.alert && t.value > 0
   return (
-    <Link key={t.label} href={t.href}>
-      <Card
-        className={`p-5 transition hover:-translate-y-0.5 hover:shadow-md ${
-          alerting ? "border-orange-300 bg-orange-50/50 hover:border-orange-400" : "hover:border-brand"
-        }`}
-      >
-        <p className="text-sm font-medium text-slate-600">{t.label}</p>
-        <p className={`mt-2 text-3xl font-semibold ${alerting ? "text-orange-600" : "text-slate-900"}`}>{t.value}</p>
-      </Card>
+    <Link
+      href={t.href}
+      className={`flex items-center justify-between gap-3 rounded-lg border-l-2 py-2 pl-3 pr-2 transition hover:bg-slate-50 ${
+        alerting ? "border-orange-400 bg-orange-50/40" : "border-transparent"
+      }`}
+    >
+      <span className="truncate text-sm text-slate-600">{t.label}</span>
+      <span className={`shrink-0 text-base font-semibold tabular-nums ${alerting ? "text-orange-600" : t.value > 0 ? "text-slate-900" : "text-slate-300"}`}>
+        {t.value}
+      </span>
     </Link>
   )
 }
@@ -121,38 +139,64 @@ export default async function DashboardPage() {
     )
   ).filter((a): a is QuickAction => a !== null)
 
+  const now = DateTime.now().setZone(tz)
+  const greeting = now.hour < 12 ? "Good morning" : now.hour < 17 ? "Good afternoon" : "Good evening"
+  const firstName = session.name.split(" ")[0]
+  const roleLabel = session.role === "SUPERVISOR" ? "Supervisor" : canManageAccounts(session.role) ? "Owner" : "Manager"
+  // Sort the ledger so active alerts surface first, then remaining figures, then
+  // anything resting at zero — a prioritized board, not an arbitrary card grid.
+  const ledger = [...needsAttention].sort((a, b) => Number(b.value > 0) - Number(a.value > 0) || b.value - a.value)
+  const pulseTone = (label: string): "neutral" | "live" | "done" =>
+    label === "In progress" ? "live" : label === "Completed today" ? "done" : "neutral"
+
   return (
-    <div>
-      <PageHeader
-        title={session.role === "SUPERVISOR" ? "Supervisor Dashboard" : "Dashboard"}
-        subtitle={`What needs attention today · ${session.name}`}
-      />
+    <div className="space-y-6">
+      {/* Command header: greeting + today's throughput as an inline pulse strip. */}
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h1 className="text-[26px] font-bold tracking-tight text-slate-900">
+            {greeting}, {firstName}
+          </h1>
+          <p className="mt-0.5 text-sm text-slate-500">
+            {roleLabel} · {now.toFormat("cccc, LLLL d")}
+            {attentionCount > 0 ? <> · <span className="font-medium text-orange-600">{attentionCount} need{attentionCount === 1 ? "s" : ""} attention</span></> : <> · <span className="text-emerald-600">all clear</span></>}
+          </p>
+        </div>
+        <div className="flex items-stretch divide-x divide-slate-200 self-start overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-sm lg:self-auto">
+          {overview.map((t) => (
+            <PulseStat key={t.label} t={t} tone={pulseTone(t.label)} />
+          ))}
+        </div>
+      </header>
 
       <QuickActions actions={quickActions} />
 
       {showSetup ? <SetupChecklist progress={progress} /> : null}
 
-      {/* Primary: the live operations screen. */}
+      {/* Primary: the live operations screen (week strip + today timeline + exceptions). */}
       <OperationsView ops={ops} tz={tz} />
 
       {/* Engraved section divider (Victorian theme only; hidden otherwise). */}
       <EngravedDivider />
 
-      {/* Secondary: the metric tiles, kept but below the operations view. */}
-      <section className="mt-8">
-        <div className="mb-3 flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-slate-700">Metrics</h2>
+      {/* Business health: a dense KPI ledger spanning operations, workforce and
+          finance — prioritized rows, not equal rectangular cards. */}
+      <section>
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-700">Business health</h2>
           {attentionCount > 0 ? (
-            <span className="inline-flex items-center rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-700">{attentionCount} need attention</span>
+            <span className="inline-flex items-center rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-700">{attentionCount} to review</span>
           ) : (
-            <span className="text-xs text-slate-400">All clear</span>
+            <span className="text-xs font-medium text-emerald-600">Nothing flagged</span>
           )}
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {[...needsAttention, ...overview].map((t) => (
-            <MetricTile key={t.label} t={t} />
-          ))}
-        </div>
+        <Card className="p-2 sm:p-3">
+          <div className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3">
+            {ledger.map((t) => (
+              <LedgerRow key={t.label} t={t} />
+            ))}
+          </div>
+        </Card>
       </section>
     </div>
   )

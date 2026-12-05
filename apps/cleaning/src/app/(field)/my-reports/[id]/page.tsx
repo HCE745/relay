@@ -48,7 +48,7 @@ export default async function MyReportDetailPage({ params }: { params: Promise<{
         ← My reports
       </Link>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4">
+      <div className="rounded-2xl border border-slate-200 bg-surface p-4">
         <div className="flex items-start justify-between gap-2">
           <h1 className="text-lg font-semibold text-slate-900">{report.title || categoryLabel(report.category)}</h1>
           <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${status.cls}`}>{status.label}</span>
@@ -80,7 +80,7 @@ export default async function MyReportDetailPage({ params }: { params: Promise<{
       </div>
 
       {report.photos.length > 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="rounded-2xl border border-slate-200 bg-surface p-4">
           <h2 className="mb-2 text-sm font-semibold text-slate-700">Photos you added</h2>
           <div className="grid grid-cols-3 gap-2">
             {report.photos.map((p) => (

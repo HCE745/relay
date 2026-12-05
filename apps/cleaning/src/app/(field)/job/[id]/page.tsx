@@ -92,7 +92,7 @@ export default async function FieldJobPage({ params }: { params: Promise<{ id: s
         }))}
       />
       {hasSupplies ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm">
           <h2 className="mb-3 text-sm font-semibold text-slate-700">Supplies used</h2>
           <SupplyUsagePanel jobId={job.id} supplies={supplies.map((s) => ({ id: s.id, name: s.name, unit: s.unit, usageUnit: s.usageUnit ?? null, stockPerUsage: s.stockPerUsage != null ? Number(s.stockPerUsage) : null }))} />
         </div>

@@ -25,14 +25,14 @@ export function TimeOffRequest() {
 
   if (!open) {
     return (
-      <button onClick={() => { setOpen(true); setDone(false) }} className="w-full rounded-2xl border border-slate-200 bg-white p-4 text-left text-sm font-medium text-slate-700 active:bg-slate-50">
+      <button onClick={() => { setOpen(true); setDone(false) }} className="w-full rounded-2xl border border-slate-200 bg-surface p-4 text-left text-sm font-medium text-slate-700 active:bg-slate-50">
         Request time off →
       </button>
     )
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 bg-surface p-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold text-slate-800">Request time off</h2>
         <button type="button" onClick={() => setOpen(false)} className="text-sm text-slate-400">Close</button>

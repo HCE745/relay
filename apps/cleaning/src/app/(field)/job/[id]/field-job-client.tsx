@@ -34,6 +34,15 @@ const FIELD_STATUS: Record<string, { label: string; cls: string }> = {
   CORRECTED_AWAITING_REINSPECTION: { label: "Re-check", cls: "bg-amber-100 text-amber-800" },
 }
 
+// Job-level status chip for the field header (distinct from the per-task map above).
+const JOB_STATUS: Record<string, { label: string; cls: string }> = {
+  ASSIGNED: { label: "Upcoming", cls: "bg-brand-100 text-brand-800" },
+  SCHEDULED: { label: "Scheduled", cls: "bg-slate-100 text-slate-600" },
+  IN_PROGRESS: { label: "In progress", cls: "bg-amber-100 text-amber-800" },
+  COMPLETED: { label: "Completed", cls: "bg-emerald-100 text-emerald-800" },
+  CANCELLED: { label: "Cancelled", cls: "bg-slate-200 text-slate-500" },
+}
+
 type ClockLoc = { lat?: number; lng?: number; accuracyM?: number; source: string }
 
 // Best-effort geolocation — clock actions proceed even if denied/unavailable.
@@ -94,31 +103,59 @@ export function FieldJobClient(props: {
 
   const completed = props.status === "COMPLETED"
   const cancelled = props.status === "CANCELLED"
+  const total = props.checklist.length
+  const pct = total ? Math.round((done / total) * 100) : 0
+  const jobStatus = JOB_STATUS[props.status] ?? JOB_STATUS.SCHEDULED
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4">
-        <div className="text-lg font-semibold text-slate-900">{props.customerName}</div>
-        <div className="text-sm text-slate-600">{props.siteName}</div>
-        {props.address ? (
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <span className="text-sm text-slate-400">{props.address}</span>
-            <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(props.address)}`} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 active:bg-sky-100">Directions →</a>
+      {/* Job header — customer, site, status, and a visible completion bar */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
+        <div className="p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="truncate text-[19px] font-bold tracking-tight text-slate-900">{props.customerName}</div>
+              <div className="truncate text-sm font-medium text-slate-600">{props.siteName}</div>
+            </div>
+            <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${jobStatus.cls}`}>{jobStatus.label}</span>
           </div>
-        ) : null}
-        <div className="mt-2 text-sm text-slate-500">{props.scheduledLabel}</div>
-        {props.siteNotes ? (
-          <div className="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800">
-            <span className="font-semibold">Access notes: </span>
-            {props.siteNotes}
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-slate-500">
+            <span className="tabular-nums">{props.scheduledLabel}</span>
+            {props.address ? (
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(props.address)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 active:bg-sky-100"
+              >
+                Directions →
+              </a>
+            ) : null}
+          </div>
+          {props.address ? <div className="mt-1 truncate text-[12.5px] text-slate-400">{props.address}</div> : null}
+          {props.siteNotes ? (
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[13px] text-amber-800">
+              <span className="font-semibold">Access notes: </span>
+              {props.siteNotes}
+            </div>
+          ) : null}
+        </div>
+        {total > 0 ? (
+          <div className="border-t border-slate-100 bg-slate-50/60 px-4 py-2.5">
+            <div className="flex items-center justify-between text-[12px] font-medium text-slate-500">
+              <span>Work complete</span>
+              <span className="tabular-nums text-slate-700">{done}/{total} · {pct}%</span>
+            </div>
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200">
+              <i className="block h-full rounded-full bg-brand transition-all" style={{ width: `${pct}%` }} />
+            </div>
           </div>
         ) : null}
       </div>
 
       {/* Checklist */}
       {props.checklist.length > 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-700">Scope of work</h2>
             <span className="text-xs text-slate-400">
@@ -179,22 +216,28 @@ export function FieldJobClient(props: {
         </div>
       ) : null}
 
-      {/* Primary clock control (sticky-ish bottom) */}
-      <div className="pb-safe sticky bottom-0 -mx-4 border-t border-slate-200 bg-slate-50 px-4 py-3">
+      {/* Primary clock control — an elevated native action bar pinned to the base. */}
+      <div className="pb-safe sticky bottom-0 -mx-4 border-t border-slate-200 bg-surface/95 px-4 pb-3 pt-3 shadow-[0_-6px_18px_-12px_rgba(15,27,32,0.25)] backdrop-blur-md">
         {completed ? (
-          <div className="rounded-2xl bg-emerald-600 py-4 text-center text-base font-semibold text-white">Job completed ✓</div>
+          <div className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-4 text-center text-base font-semibold text-white">
+            Job completed ✓
+          </div>
         ) : cancelled ? (
           <div className="rounded-2xl bg-slate-400 py-4 text-center text-base font-semibold text-white">Job cancelled</div>
         ) : props.isClockedIn ? (
           <div className="space-y-2">
-            <label className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-sm text-slate-600">
+            <div className="flex items-center justify-between gap-2 px-1 text-[12px] font-medium text-slate-500">
+              <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />Clocked in</span>
+              <span className="tabular-nums">{done}/{total} tasks done</span>
+            </div>
+            <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
               <span>Unpaid break (min)</span>
-              <input type="number" min={0} inputMode="numeric" value={breakMin} onChange={(e) => setBreakMin(e.target.value)} placeholder="0" className="w-20 rounded-lg border border-slate-300 px-2 py-1 text-right text-base" />
+              <input type="number" min={0} inputMode="numeric" value={breakMin} onChange={(e) => setBreakMin(e.target.value)} placeholder="0" className="w-20 rounded-lg border border-slate-300 bg-surface px-2 py-1 text-right text-base" />
             </label>
             <button
               disabled={busy}
               onClick={() => clock("out")}
-              className="w-full rounded-2xl bg-brand py-4 text-center text-base font-semibold text-white disabled:opacity-60"
+              className="w-full rounded-2xl bg-brand py-4 text-center text-base font-semibold text-white shadow-sm transition active:scale-[0.99] disabled:opacity-60"
             >
               {busy ? "Clocking out…" : "Clock out & finish"}
             </button>
@@ -203,7 +246,7 @@ export function FieldJobClient(props: {
           <button
             disabled={busy}
             onClick={() => clock("in")}
-            className="w-full rounded-2xl bg-brand py-4 text-center text-base font-semibold text-white disabled:opacity-60"
+            className="w-full rounded-2xl bg-brand py-4 text-center text-base font-semibold text-white shadow-sm transition active:scale-[0.99] disabled:opacity-60"
           >
             {busy ? "Clocking in…" : "Clock in"}
           </button>
@@ -398,7 +441,7 @@ function JobNote({ jobId, initial }: { jobId: string; initial: string }) {
     if (res.ok) setSaved(true)
   }
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+    <div className="rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm">
       <h2 className="mb-2 text-sm font-semibold text-slate-700">Job note</h2>
       <textarea
         value={note}
@@ -478,7 +521,7 @@ function ReportProblem({ jobId }: { jobId: string }) {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="w-full rounded-2xl border border-red-200 bg-white py-3 text-center text-sm font-semibold text-red-700 active:bg-red-50"
+        className="w-full rounded-2xl border border-red-200 bg-surface py-3 text-center text-sm font-semibold text-red-700 active:bg-red-50"
       >
         Report a problem
       </button>

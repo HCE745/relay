@@ -38,7 +38,7 @@ export default async function MyReportsPage() {
       </div>
 
       {reports.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-surface p-8 text-center">
           <p className="text-sm font-medium text-slate-700">You haven&apos;t submitted any reports</p>
           <p className="mt-1 text-sm text-slate-500">Use &ldquo;Report a concern&rdquo; on a job to raise one.</p>
         </div>
@@ -49,7 +49,7 @@ export default async function MyReportsPage() {
             const conf = CONFIDENTIALITY_META[r.confidentiality] ?? { label: r.confidentiality, cls: "bg-slate-100 text-slate-600" }
             return (
               <li key={r.id}>
-                <Link href={`/my-reports/${r.id}`} className="block rounded-2xl border border-slate-200 bg-white p-4 active:bg-slate-50">
+                <Link href={`/my-reports/${r.id}`} className="block rounded-2xl border border-slate-200 bg-surface p-4 active:bg-slate-50">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-slate-900">{r.title || categoryLabel(r.category)}</span>
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${status.cls}`}>{status.label}</span>

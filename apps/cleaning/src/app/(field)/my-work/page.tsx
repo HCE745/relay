@@ -35,7 +35,7 @@ export default async function MyWorkPage() {
         <Tile label="Substantiated findings" value={String(p.substantiatedFindings)} tone={p.substantiatedFindings > 0 ? "warn" : undefined} />
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4">
+      <div className="rounded-2xl border border-slate-200 bg-surface p-4">
         <h2 className="mb-3 text-sm font-semibold text-slate-700">Last 6 months</h2>
         <TrendBars points={p.trend} />
       </div>
@@ -49,7 +49,7 @@ export default async function MyWorkPage() {
 
 function Tile({ label, value, tone }: { label: string; value: string; tone?: "warn" }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+    <div className="rounded-2xl border border-slate-200 bg-surface p-4">
       <div className="text-xs text-slate-400">{label}</div>
       <div className={`mt-1 text-xl font-semibold ${tone === "warn" ? "text-amber-700" : "text-slate-900"}`}>{value}</div>
     </div>

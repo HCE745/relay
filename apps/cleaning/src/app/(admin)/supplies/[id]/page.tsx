@@ -33,31 +33,52 @@ export default async function SupplyDetailPage({ params }: { params: Promise<{ i
   const supply = await getSupply(orgId, id)
   if (!supply) notFound()
   const low = isLowStock(supply)
+  const initials = supply.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?"
+  const totalValue = supply.costPerUnit ? formatMoney((Number(supply.currentStock.toString()) * Number(supply.costPerUnit.toString())).toFixed(2)) : "—"
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="space-y-3">
         <Link href="/supplies" className="text-sm text-slate-500 hover:text-brand">← Supplies</Link>
-        <div className="mt-2 flex items-start justify-between gap-3">
-          <PageHeader title={supply.name} subtitle={`Measured in ${supply.unit}s`} />
-          <div className="flex items-center gap-2">
+        {/* Record header — identity, stock status and actions in one band. */}
+        <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-4">
+            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-brand-100 text-xl font-bold text-brand-800">{initials}</span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-[22px] font-bold tracking-tight text-slate-900">{supply.name}</h1>
+                {low ? <StatusBadge tone="warning">Low stock</StatusBadge> : <StatusBadge tone="success">In stock</StatusBadge>}
+              </div>
+              <p className="mt-1 text-sm text-slate-500">Measured in {supply.unit}s{supply.kind ? ` · ${supply.kind.toLowerCase()}` : ""}</p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
             <AdjustStockButton supplyId={supply.id} unit={supply.unit} />
             <EditSupplyButton
               supply={{ id: supply.id, name: supply.name, unit: supply.unit, reorderThreshold: supply.reorderThreshold.toString(), costPerUnit: supply.costPerUnit ? supply.costPerUnit.toString() : "", kind: supply.kind, purchaseUnit: supply.purchaseUnit, unitsPerPurchase: supply.unitsPerPurchase ? supply.unitsPerPurchase.toString() : "", usageUnit: supply.usageUnit, stockPerUsage: supply.stockPerUsage ? supply.stockPerUsage.toString() : "", trackByLocation: supply.trackByLocation }}
             />
           </div>
         </div>
-      </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card className="p-5">
-          <p className="text-sm text-slate-500">In stock</p>
-          <p className={`mt-1 text-2xl font-semibold ${low ? "text-orange-600" : "text-slate-900"}`}>
-            {qty(supply.currentStock)} {low ? <StatusBadge tone="warning" className="ml-1 align-middle">Low</StatusBadge> : null}
-          </p>
-        </Card>
-        <Card className="p-5"><p className="text-sm text-slate-500">Reorder at</p><p className="mt-1 text-2xl font-semibold text-slate-900">{qty(supply.reorderThreshold)}</p></Card>
-        <Card className="p-5"><p className="text-sm text-slate-500">Cost / unit</p><p className="mt-1 text-2xl font-semibold text-slate-900">{supply.costPerUnit ? formatMoney(supply.costPerUnit) : "-"}</p></Card>
+        {/* At-a-glance stat strip */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className={`rounded-xl border bg-surface px-4 py-3 shadow-sm ${low ? "border-orange-300" : "border-slate-200"}`}>
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">In stock</div>
+            <div className={`mt-0.5 text-xl font-semibold tabular-nums ${low ? "text-orange-600" : "text-slate-900"}`}>{qty(supply.currentStock)} <span className="text-sm font-normal text-slate-400">{supply.unit}</span></div>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-surface px-4 py-3 shadow-sm">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Reorder at</div>
+            <div className="mt-0.5 text-xl font-semibold tabular-nums text-slate-900">{qty(supply.reorderThreshold)}</div>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-surface px-4 py-3 shadow-sm">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Cost / unit</div>
+            <div className="mt-0.5 text-xl font-semibold tabular-nums text-slate-900">{supply.costPerUnit ? formatMoney(supply.costPerUnit) : "—"}</div>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-surface px-4 py-3 shadow-sm">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">On-hand value</div>
+            <div className="mt-0.5 text-xl font-semibold tabular-nums text-slate-900">{totalValue}</div>
+          </div>
+        </div>
       </div>
 
       <Card className="p-5">

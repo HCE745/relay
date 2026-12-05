@@ -1,5 +1,4 @@
 import Link from "next/link"
-import { PeekLink } from "@/components/peek/peek"
 import { redirect } from "next/navigation"
 import { DateTime } from "luxon"
 import { getSession } from "@/lib/session"
@@ -11,10 +10,10 @@ import { listChecklistTemplates } from "@/lib/data/checklist-templates"
 import { getOrgTimezone } from "@/lib/data/org"
 import { formatTimeInZone, dateKeyInZone } from "@/lib/scheduling/time"
 import { PageHeader, UpgradeNotice } from "@/components/ui/placeholder"
-import { Card, EmptyState } from "@/components/ui/controls"
+import { EmptyState } from "@/components/ui/controls"
 import { BriefcaseIcon } from "@/components/ui/icons"
-import { JobStatusBadge, UnassignedBadge } from "@/components/jobs/job-status"
 import { NewJobButton } from "@/components/jobs/new-job-button"
+import { JobsWorkspace, type JobVM } from "@/components/jobs/jobs-workspace"
 
 export const dynamic = "force-dynamic"
 const CAP = "core.jobs"
@@ -133,55 +132,28 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           />
         )
       ) : (
-        <Card className="overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-2.5 font-medium">When</th>
-                <th className="px-4 py-2.5 font-medium">Customer / Site</th>
-                <th className="px-4 py-2.5 font-medium">Cleaners</th>
-                <th className="px-4 py-2.5 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {jobs.map((job) => {
-                const jtz = job.serviceLocation.timezone ?? tz
-                const dt = DateTime.fromJSDate(job.scheduledStart, { zone: jtz })
-                return (
-                  <tr key={job.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3">
-                      <PeekLink type="job" id={job.id} href={`/jobs/${job.id}`} className="font-medium text-slate-900 hover:text-brand">
-                        {dt.toFormat("EEE MMM d")} · {formatTimeInZone(job.scheduledStart, jtz)}
-                      </PeekLink>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="text-slate-800">{job.serviceLocation.customer.name}</div>
-                      <div className="text-xs text-slate-500">{job.serviceLocation.name}</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      {job.assignments.length === 0 ? (
-                        <UnassignedBadge />
-                      ) : (
-                        <span className="text-slate-600">
-                          {job.assignments.map((a) => a.user.name).join(", ")}
-                          {job.crewSize != null && job.assignments.length < job.crewSize ? (
-                            <span className="ml-1 text-xs font-medium text-orange-600">
-                              (understaffed {job.assignments.length}/{job.crewSize})
-                            </span>
-                          ) : null}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <JobStatusBadge status={job.status} />
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </Card>
+        <JobsWorkspace jobs={jobs.map(toVM(tz))} todayKey={todayKey} />
       )}
     </div>
   )
+}
+
+// Shape each job row into a plain view-model for the client workspace.
+function toVM(tz: string) {
+  return (job: JobRow): JobVM => {
+    const jtz = job.serviceLocation.timezone ?? tz
+    const crew = job.assignments.map((a) => a.user.name)
+    return {
+      id: job.id,
+      dayKey: dateKeyInZone(job.scheduledStart, jtz),
+      timeLabel: formatTimeInZone(job.scheduledStart, jtz),
+      customerName: job.serviceLocation.customer.name,
+      siteName: job.serviceLocation.name,
+      crew,
+      crewSize: job.crewSize ?? null,
+      status: job.status,
+      unassigned: crew.length === 0,
+      understaffed: job.crewSize != null && crew.length > 0 && crew.length < job.crewSize,
+    }
+  }
 }

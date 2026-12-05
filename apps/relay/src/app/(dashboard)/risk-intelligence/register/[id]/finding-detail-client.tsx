@@ -1,0 +1,217 @@
+"use client"
+
+import { useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
+import Link from "next/link"
+import { ChevronLeft, AlertTriangle, Info, Clock, CheckCircle2 } from "lucide-react"
+import { DOMAIN_LABELS, type RiskDomain } from "@/lib/risk-intelligence/types"
+
+type Evidence   = { id: string; entityType: string; entityId: string; relevanceNote: string | null; capturedAt: string }
+type Action     = { id: string; title: string; status: string; createdAt: string; dueDate: string | null }
+type HistoryEvt = { id: string; fromStatus: string; toStatus: string; actorName: string | null; actorType: string; note: string | null; createdAt: string }
+
+type Finding = {
+  id: string; domain: string; subdomain: string | null; title: string; description: string
+  severity: string; status: string; dataSufficient: boolean; dataPointCount: number; confidenceScore: number
+  regulatoryRef: string | null; regulatoryNote: string | null; rawSignals: Record<string, unknown>
+  firstDetectedAt: string; lastReaffirmedAt: string; staleSince: string | null; resolvedAt: string | null
+  formulaVersion: number; evidence: Evidence[]; actions: Action[]; historyEvents: HistoryEvt[]
+}
+
+const SEV_COLORS: Record<string, string> = {
+  CRITICAL: "bg-red-100 text-red-800 border-red-200",
+  HIGH:     "bg-orange-100 text-orange-800 border-orange-200",
+  MEDIUM:   "bg-yellow-100 text-yellow-800 border-yellow-200",
+  LOW:      "bg-blue-100 text-blue-800 border-blue-200",
+}
+
+const ALLOWED_NEXT: Record<string, string[]> = {
+  OPEN:            ["ACKNOWLEDGED", "IN_REMEDIATION", "FALSE_POSITIVE", "RESOLVED"],
+  ACKNOWLEDGED:    ["IN_REMEDIATION", "FALSE_POSITIVE", "RESOLVED"],
+  IN_REMEDIATION:  ["RESOLVED", "FALSE_POSITIVE"],
+  STALE:           ["OPEN", "RESOLVED", "FALSE_POSITIVE"],
+  RESOLVED:        [],
+  FALSE_POSITIVE:  [],
+}
+
+export function FindingDetailClient({ finding, isManagerOrAbove }: { finding: Finding; isManagerOrAbove: boolean }) {
+  const router = useRouter()
+  const [pending, startTransition] = useTransition()
+  const [note, setNote]     = useState("")
+  const [error, setError]   = useState<string | null>(null)
+
+  const handleStatusChange = async (status: string) => {
+    setError(null)
+    const res = await fetch("/api/risk-intelligence/findings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: finding.id, status, note: note.trim() || undefined }),
+    })
+    if (!res.ok) {
+      const data = await res.json() as { error: string }
+      setError(data.error)
+      return
+    }
+    startTransition(() => router.refresh())
+  }
+
+  const domainLabel   = DOMAIN_LABELS[finding.domain as RiskDomain] ?? finding.domain
+  const allowedNext   = ALLOWED_NEXT[finding.status] ?? []
+  const isCritical    = finding.severity === "CRITICAL"
+  const daysSince     = Math.floor((Date.now() - new Date(finding.firstDetectedAt).getTime()) / 86400000)
+
+  return (
+    <div className="py-6 max-w-3xl space-y-6">
+      <div className="flex items-center gap-2">
+        <Link href="/risk-intelligence/register" className="text-sm text-gray-500 hover:text-gray-700 flex items-center gap-1">
+          <ChevronLeft className="w-4 h-4" /> Risk Register
+        </Link>
+      </div>
+
+      {/* Header */}
+      <div>
+        <div className="flex items-center gap-2 flex-wrap mb-2">
+          <span className={`text-xs font-semibold px-2 py-0.5 rounded border ${SEV_COLORS[finding.severity] ?? SEV_COLORS.LOW}`}>
+            {finding.severity}
+          </span>
+          <span className="text-xs text-gray-500">{domainLabel}</span>
+          <span className="text-xs text-gray-400">{finding.status.replace("_", " ")}</span>
+          {finding.status === "STALE" && (
+            <span className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">
+              STALE — not detected in latest run. Not the same as resolved.
+            </span>
+          )}
+        </div>
+        <h1 className="text-xl font-bold text-gray-900 leading-snug">{finding.title}</h1>
+        <div className="flex items-center gap-4 mt-2 text-xs text-gray-500">
+          <span>First detected {daysSince}d ago ({new Date(finding.firstDetectedAt).toLocaleDateString()})</span>
+          <span>Last confirmed {new Date(finding.lastReaffirmedAt).toLocaleDateString()}</span>
+          <span>{finding.dataPointCount} data points · {Math.round(finding.confidenceScore * 100)}% confidence</span>
+          <span>Formula v{finding.formulaVersion}</span>
+        </div>
+      </div>
+
+      {/* Description */}
+      <div className="bg-white border border-gray-200 rounded-xl p-5">
+        <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Finding Description</h2>
+        <p className="text-sm text-gray-800 leading-relaxed">{finding.description}</p>
+      </div>
+
+      {/* Regulatory ref */}
+      {finding.regulatoryRef && (
+        <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+          <div className="flex items-center gap-2 mb-1">
+            <Info className="w-4 h-4 text-blue-600" />
+            <span className="text-xs font-semibold text-blue-700">Regulatory Reference — {finding.regulatoryRef}</span>
+          </div>
+          <p className="text-xs text-blue-700 leading-relaxed">{finding.regulatoryNote}</p>
+        </div>
+      )}
+
+      {/* Raw signals */}
+      <div className="bg-gray-50 border border-gray-200 rounded-xl p-4">
+        <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Statistical Signals</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {Object.entries(finding.rawSignals).map(([k, v]) => (
+            <div key={k} className="bg-white border border-gray-200 rounded px-3 py-2">
+              <p className="text-xs text-gray-500">{k.replace(/([A-Z])/g, " $1").trim()}</p>
+              <p className="text-sm font-medium text-gray-900">{String(v)}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Evidence chain */}
+      {finding.evidence.length > 0 && (
+        <div className="bg-white border border-gray-200 rounded-xl p-4">
+          <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Evidence Chain ({finding.evidence.length} items)</h2>
+          <div className="space-y-1">
+            {finding.evidence.map(e => (
+              <div key={e.id} className="flex items-center gap-3 text-xs text-gray-700 bg-gray-50 rounded px-3 py-2">
+                <span className="font-medium text-gray-500">{e.entityType}</span>
+                <span className="font-mono text-gray-600">{e.entityId.slice(0, 8)}…</span>
+                {e.relevanceNote && <span className="text-gray-400">· {e.relevanceNote}</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Active actions */}
+      {finding.actions.length > 0 && (
+        <div className="bg-white border border-gray-200 rounded-xl p-4">
+          <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Preventative Actions</h2>
+          <div className="space-y-2">
+            {finding.actions.map(a => (
+              <div key={a.id} className="flex items-center justify-between text-sm border border-gray-100 rounded px-3 py-2">
+                <span className="text-gray-800">{a.title}</span>
+                <span className="text-xs text-gray-500">{a.status.replace("_", " ")}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Status management */}
+      {isManagerOrAbove && allowedNext.length > 0 && (
+        <div className="bg-white border border-gray-200 rounded-xl p-5">
+          <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Management Review</h2>
+
+          {isCritical && (
+            <div className="flex items-start gap-2 mb-3 bg-red-50 border border-red-200 rounded p-3">
+              <AlertTriangle className="w-4 h-4 text-red-600 mt-0.5 flex-shrink-0" />
+              <p className="text-xs text-red-800">
+                <strong>Critical finding:</strong> This finding cannot be automatically closed. Resolution requires documented evidence
+                that the risk has been verified as resolved. A note is required.
+              </p>
+            </div>
+          )}
+
+          <div className="space-y-3">
+            <textarea
+              value={note} onChange={e => setNote(e.target.value)}
+              placeholder={isCritical ? "Resolution note required for CRITICAL findings…" : "Optional note…"}
+              className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-300"
+              rows={3}
+            />
+            {error && <p className="text-xs text-red-600">{error}</p>}
+            <div className="flex gap-2 flex-wrap">
+              {allowedNext.map(s => (
+                <button key={s} onClick={() => handleStatusChange(s)} disabled={pending}
+                  className={`text-xs px-3 py-1.5 rounded border font-medium transition-colors disabled:opacity-60 ${
+                    s === "RESOLVED"      ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200" :
+                    s === "FALSE_POSITIVE" ? "bg-gray-50 hover:bg-gray-100 text-gray-600 border-gray-200" :
+                    s === "ACKNOWLEDGED"  ? "bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200" :
+                    s === "IN_REMEDIATION" ? "bg-purple-50 hover:bg-purple-100 text-purple-700 border-purple-200" :
+                    "bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200"
+                  }`}>
+                  → {s.replace("_", " ")}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* History */}
+      {finding.historyEvents.length > 0 && (
+        <div className="bg-white border border-gray-200 rounded-xl p-4">
+          <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Status History</h2>
+          <div className="space-y-2">
+            {finding.historyEvents.map(h => (
+              <div key={h.id} className="flex items-start gap-3 text-xs">
+                <span className="text-gray-400 w-32 flex-shrink-0">{new Date(h.createdAt).toLocaleDateString()}</span>
+                <div className="flex-1">
+                  <span className="font-medium text-gray-700">{h.fromStatus} → {h.toStatus}</span>
+                  {h.actorName && <span className="text-gray-500 ml-2">by {h.actorName}</span>}
+                  <span className="text-gray-400 ml-1">({h.actorType})</span>
+                  {h.note && <p className="text-gray-600 mt-0.5">{h.note}</p>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

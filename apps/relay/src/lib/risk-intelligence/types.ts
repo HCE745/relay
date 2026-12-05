@@ -1,6 +1,9 @@
 // Types and constants for the Risk Intelligence engine.
+// FORMULA_VERSION 2: scoring direction corrected — 0 = no observed risk, 100 = maximum observed risk.
+// This is OPPOSITE to Relay's existing HealthScore feature (where higher = better operational posture).
+// Never compare assessments with different formulaVersion values.
 
-export const FORMULA_VERSION = 1
+export const FORMULA_VERSION = 2
 
 export type RiskDomain =
   | "SAFETY"
@@ -9,6 +12,11 @@ export type RiskDomain =
   | "ESCALATION_PATTERN"
   | "SOP_COMPLIANCE"
   | "DOCUMENTATION_QUALITY"
+  | "PRODUCTION_CONTINUITY"
+  | "RECURRING_INCIDENTS"
+  | "FACILITY_INFRASTRUCTURE"
+  | "EMPLOYEE_VOICE"
+  | "REGULATORY_AWARENESS"
 
 export const ALL_DOMAINS: RiskDomain[] = [
   "SAFETY",
@@ -17,6 +25,11 @@ export const ALL_DOMAINS: RiskDomain[] = [
   "ESCALATION_PATTERN",
   "SOP_COMPLIANCE",
   "DOCUMENTATION_QUALITY",
+  "PRODUCTION_CONTINUITY",
+  "RECURRING_INCIDENTS",
+  "FACILITY_INFRASTRUCTURE",
+  "EMPLOYEE_VOICE",
+  "REGULATORY_AWARENESS",
 ]
 
 export type RiskSeverity = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "INFO"
@@ -24,10 +37,11 @@ export type RiskStatus =
   | "OPEN"
   | "ACKNOWLEDGED"
   | "IN_REMEDIATION"
-  | "RESOLVED"
+  | "STALE"        // detected previously; not seen in latest run. NOT the same as resolved.
+  | "RESOLVED"     // human-verified closure only. Never set by automation.
   | "FALSE_POSITIVE"
 
-// Human-readable labels for each domain shown in the UI
+// Human-readable labels for each domain
 export const DOMAIN_LABELS: Record<RiskDomain, string> = {
   SAFETY:                 "Workplace Safety",
   EQUIPMENT_HEALTH:       "Equipment Health",
@@ -35,11 +49,16 @@ export const DOMAIN_LABELS: Record<RiskDomain, string> = {
   ESCALATION_PATTERN:     "Escalation Patterns",
   SOP_COMPLIANCE:         "SOP Compliance",
   DOCUMENTATION_QUALITY:  "Documentation Quality",
+  PRODUCTION_CONTINUITY:  "Production Continuity",
+  RECURRING_INCIDENTS:    "Recurring Incidents",
+  FACILITY_INFRASTRUCTURE:"Facility & Infrastructure",
+  EMPLOYEE_VOICE:         "Employee Voice",
+  REGULATORY_AWARENESS:   "Regulatory Awareness",
 }
 
 export const DOMAIN_DESCRIPTIONS: Record<RiskDomain, string> = {
   SAFETY:
-    "Workplace injury rates, near-misses, and concentration of safety-category issues. Ref: 29 CFR 1904.",
+    "Workplace injury rates, near-misses, and concentration of safety-category issues.",
   EQUIPMENT_HEALTH:
     "Recurring equipment failures, breakdown frequency, and unresolved critical equipment issues.",
   RESPONSE_PERFORMANCE:
@@ -47,9 +66,19 @@ export const DOMAIN_DESCRIPTIONS: Record<RiskDomain, string> = {
   ESCALATION_PATTERN:
     "Rate of issue escalations and reopenings — leading indicators of systemic failure.",
   SOP_COMPLIANCE:
-    "SOP violation frequency and proportion of resolved issues lacking investigation documentation. Ref: 29 CFR 1910.",
+    "SOP violation frequency and proportion of resolved issues lacking investigation documentation.",
   DOCUMENTATION_QUALITY:
     "Verification rate, root-cause documentation rate, and containment-action completeness.",
+  PRODUCTION_CONTINUITY:
+    "Unresolved critical issues, unassigned high-priority items, and supply disruption signals.",
+  RECURRING_INCIDENTS:
+    "Repeated incidents in the same location, category, or asset — patterns indicating unaddressed root causes.",
+  FACILITY_INFRASTRUCTURE:
+    "Facility and maintenance issue concentration, aging open building issues, and location risk hotspots.",
+  EMPLOYEE_VOICE:
+    "Acknowledgment rate on employee-submitted concerns and suggestion response latency.",
+  REGULATORY_AWARENESS:
+    "Compliance-flagged incidents, injury regularity, and SOP violation patterns with regulatory implications.",
 }
 
 // A detected finding from a single domain run (pre-persistence)
@@ -72,7 +101,7 @@ export interface DetectedFinding {
 // Output of a single domain analysis pass
 export interface DomainResult {
   domain: RiskDomain
-  score: number | null          // null = insufficient data
+  score: number | null          // null = insufficient data; never 0 as a proxy for "good"
   dataSufficient: boolean
   dataPointCount: number
   rawSignals: Record<string, unknown>
@@ -87,10 +116,20 @@ export const SEVERITY_ORDER: Record<RiskSeverity, number> = {
   INFO:     1,
 }
 
-// Clamp a number to [min, max]
+// Risk score interpretation (0 = no observed risk, 100 = maximum observed risk)
+// NOTE: This is INVERTED from Relay's HealthScore. Do not mix the two.
+export function scoreLabel(score: number | null): string {
+  if (score === null) return "No data"
+  if (score <= 25)   return "Low"
+  if (score <= 50)   return "Moderate"
+  if (score <= 75)   return "Elevated"
+  return "High"
+}
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value))
 }
 
-// Auto-resolve findings not reaffirmed in this many days
-export const STALE_FINDING_DAYS = 7
+// Days without reaffirmation before a finding becomes STALE (not RESOLVED).
+// STALE means "not currently detected" — not "confirmed safe."
+export const STALE_FINDING_DAYS = 14

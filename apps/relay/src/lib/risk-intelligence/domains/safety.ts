@@ -3,20 +3,16 @@
  *
  * Measures workplace injury rates and concentration of safety-category issues.
  *
- * Regulatory reference:
- *   29 CFR 1904 — OSHA Recordkeeping and Reporting Occupational Injuries and Illnesses
- *   29 CFR 1904.5 — Determination of work-relatedness
- *   29 CFR 1904.7 — General recording criteria
+ * Data sufficiency: ≥ 5 total issues in 90-day window OR any recorded injury.
  *
- * Data sufficiency threshold: ≥ 5 total issues in the 90-day window OR any
- * recorded injury. Below threshold, score is null and severity is INFO.
+ * Score formula (0–100, HIGHER = MORE OBSERVED RISK):
+ *   injuryRisk     = clamp(injuryCount × 15, 0, 60)
+ *   safetyRateRisk = clamp(safetyRate × 100 × 0.4, 0, 30)
+ *   criticalRisk   = clamp(criticalSafetyCount × 8, 0, 20)
+ *   score          = min(100, injuryRisk + safetyRateRisk + criticalRisk)
  *
- * Score formula (0–100, higher = better):
- *   base = 100
- *   - injuryPenalty     = clamp(injuryCount × 15, 0, 60)
- *   - safetyRatePenalty = clamp((safetyIssueCount / totalIssueCount) × 100 × 0.4, 0, 30)
- *   - criticalPenalty   = clamp(criticalSafetyCount × 8, 0, 20)
- *   score = max(0, base - sum of penalties)
+ * Regulatory references are PRELIMINARY and UNVERIFIED until the authoritative
+ * regulatory library is implemented. Do not rely on these for compliance decisions.
  */
 
 import { prisma } from "@/lib/prisma"
@@ -34,11 +30,7 @@ export async function analyzeSafety(orgId: string): Promise<DomainResult> {
       where: { organizationId: orgId, createdAt: { gte: windowStart } },
     }),
     prisma.issue.findMany({
-      where: {
-        organizationId: orgId,
-        category:       "SAFETY",
-        createdAt:      { gte: windowStart },
-      },
+      where: { organizationId: orgId, category: "SAFETY", createdAt: { gte: windowStart } },
       select: { id: true, priority: true, status: true },
     }),
     prisma.injuryReport.findMany({
@@ -47,108 +39,81 @@ export async function analyzeSafety(orgId: string): Promise<DomainResult> {
     }),
   ])
 
-  const injuryCount          = injuries.length
-  const safetyIssueCount     = safetyIssues.length
-  const criticalSafetyCount  = safetyIssues.filter(i => i.priority === "CRITICAL").length
-  const dataPointCount       = totalIssueCount + injuryCount
-
-  const dataSufficient = totalIssueCount >= MIN_ISSUES || injuryCount > 0
+  const injuryCount         = injuries.length
+  const safetyIssueCount    = safetyIssues.length
+  const criticalSafetyCount = safetyIssues.filter(i => i.priority === "CRITICAL").length
+  const dataPointCount      = totalIssueCount + injuryCount
+  const dataSufficient      = totalIssueCount >= MIN_ISSUES || injuryCount > 0
+  const safetyRate          = totalIssueCount > 0 ? safetyIssueCount / totalIssueCount : 0
 
   const rawSignals = {
-    windowDays:           WINDOW_DAYS,
-    totalIssueCount,
-    safetyIssueCount,
-    criticalSafetyCount,
-    injuryCount,
+    windowDays: WINDOW_DAYS,
+    totalIssueCount, safetyIssueCount, criticalSafetyCount, injuryCount,
     safetyIssueRate: totalIssueCount > 0 ? safetyIssueCount / totalIssueCount : 0,
   }
 
   if (!dataSufficient) {
     return {
-      domain:         "SAFETY",
-      score:          null,
-      dataSufficient: false,
-      dataPointCount,
-      rawSignals,
-      findings:       [{
-        domain:          "SAFETY",
-        subdomain:       "insufficient_data",
-        dedupKey:        `${orgId}:SAFETY:insufficient_data`,
-        title:           "Insufficient safety data",
-        description:     `Fewer than ${MIN_ISSUES} issues recorded in the last ${WINDOW_DAYS} days. Safety analysis requires more operational history.`,
-        severity:        "INFO",
-        dataSufficient:  false,
-        dataPointCount,
-        confidenceScore: 1.0,
-        rawSignals,
-        evidenceIds:     [],
+      domain: "SAFETY", score: null, dataSufficient: false, dataPointCount, rawSignals,
+      findings: [{
+        domain: "SAFETY", subdomain: "insufficient_data",
+        dedupKey: `${orgId}:SAFETY:insufficient_data`,
+        title: "Insufficient safety data",
+        description: `Fewer than ${MIN_ISSUES} issues in the last ${WINDOW_DAYS} days. Safety analysis requires more operational history.`,
+        severity: "INFO", dataSufficient: false, dataPointCount, confidenceScore: 1.0, rawSignals, evidenceIds: [],
       }],
     }
   }
 
-  const injuryPenalty     = clamp(injuryCount * 15, 0, 60)
-  const safetyRatePenalty = clamp((safetyIssueCount / Math.max(totalIssueCount, 1)) * 100 * 0.4, 0, 30)
-  const criticalPenalty   = clamp(criticalSafetyCount * 8, 0, 20)
-  const score             = Math.max(0, Math.round(100 - injuryPenalty - safetyRatePenalty - criticalPenalty))
+  const injuryRisk     = clamp(injuryCount * 15, 0, 60)
+  const safetyRateRisk = clamp(safetyRate * 100 * 0.4, 0, 30)
+  const criticalRisk   = clamp(criticalSafetyCount * 8, 0, 20)
+  const score          = Math.min(100, Math.round(injuryRisk + safetyRateRisk + criticalRisk))
 
   const findings: DetectedFinding[] = []
 
   if (injuryCount >= 1) {
-    const severity = injuryCount >= 3 ? "CRITICAL" : "HIGH"
     findings.push({
-      domain:          "SAFETY",
-      subdomain:       "recorded_injuries",
-      dedupKey:        `${orgId}:SAFETY:recorded_injuries`,
-      title:           `${injuryCount} workplace injur${injuryCount === 1 ? "y" : "ies"} recorded`,
-      description:     `${injuryCount} injur${injuryCount === 1 ? "y has" : "ies have"} been recorded in the last ${WINDOW_DAYS} days. Under 29 CFR 1904.7, work-related injuries resulting in medical treatment beyond first aid must be recorded on the OSHA 300 Log.`,
-      severity,
-      dataSufficient:  true,
-      dataPointCount:  injuryCount,
-      confidenceScore: 1.0,
-      regulatoryRef:   "29 CFR 1904.7",
-      regulatoryNote:  "OSHA General recording criteria — injuries requiring medical treatment beyond first aid must be recorded. Disclaimer: this analysis does not constitute legal advice; consult your compliance officer for recordkeeping obligations.",
+      domain: "SAFETY", subdomain: "recorded_injuries",
+      dedupKey: `${orgId}:SAFETY:recorded_injuries`,
+      title: `${injuryCount} workplace injur${injuryCount === 1 ? "y" : "ies"} recorded`,
+      description: `${injuryCount} injur${injuryCount === 1 ? "y has" : "ies have"} been recorded in the last ${WINDOW_DAYS} days. Work-related injuries require investigation and may carry OSHA recordkeeping obligations under 29 CFR 1904. Consult your compliance officer for site-specific requirements.`,
+      severity: injuryCount >= 3 ? "CRITICAL" : "HIGH",
+      dataSufficient: true, dataPointCount: injuryCount, confidenceScore: 1.0,
+      regulatoryRef: "29 CFR 1904.7",
+      regulatoryNote: "PRELIMINARY — UNVERIFIED: 29 CFR 1904.7 addresses OSHA general recording criteria for work-related injuries. This reference has not been verified against current regulatory text. Consult a qualified compliance professional before making compliance decisions.",
       rawSignals,
-      evidenceIds:     injuries.map(i => ({ entityType: "InjuryReport", entityId: i.id })),
+      evidenceIds: injuries.map(i => ({ entityType: "InjuryReport", entityId: i.id })),
     })
   }
 
-  const safetyRate = totalIssueCount > 0 ? safetyIssueCount / totalIssueCount : 0
   if (safetyRate >= 0.20) {
-    const severity = safetyRate >= 0.40 ? "HIGH" : "MEDIUM"
     findings.push({
-      domain:          "SAFETY",
-      subdomain:       "safety_concentration",
-      dedupKey:        `${orgId}:SAFETY:safety_concentration`,
-      title:           `Safety issues represent ${Math.round(safetyRate * 100)}% of all incidents`,
-      description:     `${safetyIssueCount} of ${totalIssueCount} issues (${Math.round(safetyRate * 100)}%) in the last ${WINDOW_DAYS} days are categorized as Safety. High safety-category concentration indicates systemic risk requiring priority attention.`,
-      severity,
-      dataSufficient:  true,
-      dataPointCount:  totalIssueCount,
-      confidenceScore: 0.9,
-      regulatoryRef:   "29 CFR 1910",
-      regulatoryNote:  "OSHA General Industry Standards require employers to maintain a hazard-free workplace. Disclaimer: consult a qualified safety professional for site-specific obligations.",
+      domain: "SAFETY", subdomain: "safety_concentration",
+      dedupKey: `${orgId}:SAFETY:safety_concentration`,
+      title: `Safety issues represent ${Math.round(safetyRate * 100)}% of all incidents`,
+      description: `${safetyIssueCount} of ${totalIssueCount} issues (${Math.round(safetyRate * 100)}%) in the last ${WINDOW_DAYS} days are categorized as Safety. High safety-category concentration indicates systemic risk requiring priority attention.`,
+      severity: safetyRate >= 0.40 ? "HIGH" : "MEDIUM",
+      dataSufficient: true, dataPointCount: totalIssueCount, confidenceScore: 0.9,
+      regulatoryRef: "29 CFR 1910",
+      regulatoryNote: "PRELIMINARY — UNVERIFIED: 29 CFR 1910 covers OSHA General Industry Standards. This reference has not been verified against current regulatory text. Consult a qualified safety professional for site-specific obligations.",
       rawSignals,
-      evidenceIds:     safetyIssues.slice(0, 20).map(i => ({ entityType: "Issue", entityId: i.id })),
+      evidenceIds: safetyIssues.slice(0, 20).map(i => ({ entityType: "Issue", entityId: i.id })),
     })
   }
 
   if (criticalSafetyCount >= 1) {
     findings.push({
-      domain:          "SAFETY",
-      subdomain:       "critical_safety",
-      dedupKey:        `${orgId}:SAFETY:critical_safety`,
-      title:           `${criticalSafetyCount} critical-priority safety issue${criticalSafetyCount > 1 ? "s" : ""} open`,
-      description:     `${criticalSafetyCount} safety issue${criticalSafetyCount > 1 ? "s" : ""} with CRITICAL priority recorded in the last ${WINDOW_DAYS} days. Critical safety issues require immediate investigation and corrective action.`,
-      severity:        "HIGH",
-      dataSufficient:  true,
-      dataPointCount:  criticalSafetyCount,
-      confidenceScore: 1.0,
-      regulatoryRef:   "29 CFR 1910.132",
-      regulatoryNote:  "OSHA requires employers to assess workplace hazards and provide adequate protection. Disclaimer: this is not legal advice.",
+      domain: "SAFETY", subdomain: "critical_safety",
+      dedupKey: `${orgId}:SAFETY:critical_safety`,
+      title: `${criticalSafetyCount} critical-priority safety issue${criticalSafetyCount > 1 ? "s" : ""} open`,
+      description: `${criticalSafetyCount} safety issue${criticalSafetyCount > 1 ? "s" : ""} with CRITICAL priority recorded in the last ${WINDOW_DAYS} days. Critical safety issues require immediate investigation and corrective action.`,
+      severity: "HIGH",
+      dataSufficient: true, dataPointCount: criticalSafetyCount, confidenceScore: 1.0,
+      regulatoryRef: "29 CFR 1910.132",
+      regulatoryNote: "PRELIMINARY — UNVERIFIED: 29 CFR 1910.132 addresses PPE general requirements. This reference has not been verified against current regulatory text.",
       rawSignals,
-      evidenceIds:     safetyIssues
-        .filter(i => i.priority === "CRITICAL")
-        .map(i => ({ entityType: "Issue", entityId: i.id })),
+      evidenceIds: safetyIssues.filter(i => i.priority === "CRITICAL").map(i => ({ entityType: "Issue", entityId: i.id })),
     })
   }
 

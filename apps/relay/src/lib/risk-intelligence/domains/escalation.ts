@@ -3,13 +3,12 @@
  *
  * Measures escalation and reopen rates as leading indicators of systemic failures.
  *
- * Data sufficiency threshold: ≥ 10 issues in the 60-day window.
+ * Data sufficiency: ≥ 10 issues in 60-day window.
  *
- * Score formula (0–100, higher = better):
- *   base = 100
- *   - escalationPenalty = clamp(escalationRate × 100 × 0.6, 0, 60)
- *   - reopenPenalty     = clamp(reopenRate × 100 × 0.4, 0, 40)
- *   score = max(0, base - penalties)
+ * Score formula (0–100, HIGHER = MORE OBSERVED RISK):
+ *   escalationRisk = clamp(escalationRate × 100 × 0.6, 0, 60)
+ *   reopenRisk     = clamp(reopenRate × 100 × 0.4, 0, 40)
+ *   score          = min(100, escalationRisk + reopenRisk)
  */
 
 import { prisma } from "@/lib/prisma"
@@ -35,7 +34,6 @@ export async function analyzeEscalationPattern(orgId: string): Promise<DomainRes
   const escalationCount = escalatedIssues.length
   const escalationRate  = totalIssueCount > 0 ? escalationCount / totalIssueCount : 0
 
-  // Reopen rate: issues that were reopened (status = REOPENED / status was RESOLVED and re-opened)
   const reopenedCount = await prisma.issue.count({
     where: { organizationId: orgId, status: "REOPENED", createdAt: { gte: windowStart } },
   })
@@ -43,13 +41,9 @@ export async function analyzeEscalationPattern(orgId: string): Promise<DomainRes
   const reopenRate    = resolvedCount > 0 ? reopenedCount / (resolvedCount + reopenedCount) : 0
 
   const rawSignals = {
-    windowDays:      WINDOW_DAYS,
-    totalIssueCount,
-    escalationCount,
-    escalationRate:  Math.round(escalationRate * 1000) / 10,
-    reopenedCount,
-    resolvedCount,
-    reopenRate:      Math.round(reopenRate * 1000) / 10,
+    windowDays: WINDOW_DAYS, totalIssueCount, escalationCount, reopenedCount, resolvedCount,
+    escalationRate: Math.round(escalationRate * 1000) / 10,
+    reopenRate:     Math.round(reopenRate * 1000) / 10,
   }
 
   if (!dataSufficient) {
@@ -65,20 +59,20 @@ export async function analyzeEscalationPattern(orgId: string): Promise<DomainRes
     }
   }
 
-  const escalationPenalty = clamp(escalationRate * 100 * 0.6, 0, 60)
-  const reopenPenalty     = clamp(reopenRate * 100 * 0.4, 0, 40)
-  const score             = Math.max(0, Math.round(100 - escalationPenalty - reopenPenalty))
+  const escalationRisk = clamp(escalationRate * 100 * 0.6, 0, 60)
+  const reopenRisk     = clamp(reopenRate * 100 * 0.4, 0, 40)
+  const score          = Math.min(100, Math.round(escalationRisk + reopenRisk))
 
   const findings: DetectedFinding[] = []
 
   if (escalationRate >= 0.15) {
-    const severity = escalationRate >= 0.30 ? "HIGH" : "MEDIUM"
     findings.push({
       domain: "ESCALATION_PATTERN", subdomain: "high_escalation_rate",
       dedupKey: `${orgId}:ESCALATION_PATTERN:high_escalation_rate`,
       title: `Escalation rate is ${Math.round(escalationRate * 100)}% (${escalationCount} of ${totalIssueCount} issues)`,
       description: `${Math.round(escalationRate * 100)}% of issues required escalation in the last ${WINDOW_DAYS} days. High escalation rates indicate that front-line response processes may be insufficient for issue severity.`,
-      severity, dataSufficient: true, dataPointCount: totalIssueCount, confidenceScore: 0.9,
+      severity: escalationRate >= 0.30 ? "HIGH" : "MEDIUM",
+      dataSufficient: true, dataPointCount: totalIssueCount, confidenceScore: 0.9,
       rawSignals,
       evidenceIds: escalatedIssues.slice(0, 20).map(i => ({ entityType: "Issue", entityId: i.id })),
     })
@@ -90,7 +84,8 @@ export async function analyzeEscalationPattern(orgId: string): Promise<DomainRes
       dedupKey: `${orgId}:ESCALATION_PATTERN:high_reopen_rate`,
       title: `${Math.round(reopenRate * 100)}% issue reopen rate`,
       description: `${reopenedCount} issues were reopened after initial resolution in the last ${WINDOW_DAYS} days (${Math.round(reopenRate * 100)}% reopen rate). This indicates resolutions are not permanently effective.`,
-      severity: "MEDIUM", dataSufficient: true, dataPointCount: resolvedCount + reopenedCount, confidenceScore: 0.85,
+      severity: "MEDIUM",
+      dataSufficient: true, dataPointCount: resolvedCount + reopenedCount, confidenceScore: 0.85,
       rawSignals, evidenceIds: [],
     })
   }

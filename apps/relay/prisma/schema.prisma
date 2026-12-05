@@ -91,6 +91,9 @@ model Organization {
   executive_goals_enabled            Boolean @default(false)
   recognition_enabled                Boolean @default(false)
   risk_intelligence_enabled          Boolean @default(false)
+  riskAssessmentInProgress           Boolean  @default(false)
+  lastRiskAssessmentAt               DateTime?
+  nextRiskAssessmentAt               DateTime?
   customer_voice_enabled             Boolean @default(false)
 
   // ── Workforce Communications feature flags ────────────────────────────────
@@ -196,6 +199,7 @@ model Organization {
   riskFindings          RiskFinding[]
   riskAssessments       RiskAssessment[]
   riskPreventiveActions RiskPreventiveAction[]
+  riskHistoryEvents     RiskFindingHistoryEvent[]
   lifecycleStatus       String               @default("Lead")
   canceledAt            DateTime?            // set when subscription transitions to canceled
   demoCalls             DemoCall[]
@@ -1782,6 +1786,9 @@ model RiskFinding {
   rawSignals     Json     @default("{}")
   formulaVersion Int      @default(1)
 
+  staleSince                DateTime?
+  lastDetectedAssessmentId  String?
+
   firstDetectedAt   DateTime @default(now())
   lastReaffirmedAt  DateTime @default(now())
   resolvedAt        DateTime?
@@ -1794,8 +1801,9 @@ model RiskFinding {
   updatedAt DateTime @updatedAt
 
   organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  evidence     RiskFindingEvidence[]
-  actions      RiskPreventiveAction[]
+  evidence       RiskFindingEvidence[]
+  actions        RiskPreventiveAction[]
+  historyEvents  RiskFindingHistoryEvent[]
 
   @@unique([organizationId, dedupKey])
   @@index([organizationId, domain])
@@ -1829,8 +1837,11 @@ model RiskAssessment {
   totalFindings           Int  @default(0)
   criticalFindings        Int  @default(0)
 
-  formulaVersion Int    @default(1)
-  triggerReason  String @default("cron") // "cron" | "manual" | "demo"
+  formulaVersion    Int    @default(2)
+  triggerReason     String @default("cron") // "cron" | "manual" | "demo"
+  assessmentStatus  String @default("COMPLETE") // "RUNNING" | "COMPLETE" | "FAILED"
+  aiTokensUsed      Int?
+  aiInterpretation  Json?
 
   createdAt DateTime @default(now())
 
@@ -1890,6 +1901,28 @@ model RiskPreventiveAction {
   @@index([organizationId])
   @@index([findingId])
   @@index([status])
+}
+
+model RiskFindingHistoryEvent {
+  id             String   @id @default(cuid())
+  findingId      String
+  organizationId String
+
+  fromStatus     String
+  toStatus       String
+  actorId        String?
+  actorName      String?
+  actorType      String   @default("HUMAN") // "HUMAN" | "SYSTEM"
+  note           String?
+  assessmentId   String?
+
+  createdAt DateTime @default(now())
+
+  finding      RiskFinding  @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([findingId])
+  @@index([organizationId])
 }
 
 model LegalAcceptance {

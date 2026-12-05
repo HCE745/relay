@@ -45,22 +45,40 @@ export function EmployeeProfile(props: ProfileProps) {
   const tabs: Tab[] = props.performance ? [...TABS, "Performance"] : [...TABS]
   const [tab, setTab] = useState<Tab>("Overview")
   const u = props.user
+  const initials = u.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?"
+  const stats: { label: string; value: string; alert?: boolean }[] = []
+  if (props.performance) stats.push({ label: "Jobs completed", value: `${props.performance.completed}/${props.performance.assigned}` })
+  stats.push({ label: "Keys / assets held", value: String(props.held.total), alert: props.held.total > 0 })
+  stats.push({ label: "SOPs to acknowledge", value: String(props.outstandingSops), alert: props.outstandingSops > 0 })
+  stats.push({ label: props.credentials.length === 1 ? "Credential" : "Credentials", value: String(props.credentials.length) })
+  if (stats.length < 4) stats.push({ label: "Skills", value: String(props.skills.length) })
 
   return (
     <div className="space-y-5">
-      <div>
+      <div className="space-y-3">
         <Link href="/team" className="text-sm text-slate-500 hover:text-brand">← Team</Link>
-        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold text-slate-900">{u.name}</h1>
-            <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-              <span>{titleize(u.role)}</span>
-              <StatusBadge tone={u.isActive ? "success" : "neutral"}>{u.isActive ? "Active" : "Inactive"}</StatusBadge>
-              {u.employmentStatus ? <StatusBadge tone={tone(u.employmentStatus)}>{titleize(u.employmentStatus)}</StatusBadge> : null}
-              {props.held.total > 0 ? <Link href="/access/outstanding" className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">{props.held.total} key/asset held</Link> : null}
-            </p>
+        <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-4">
+            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-brand-100 text-xl font-bold text-brand-800">{initials}</span>
+            <div className="min-w-0">
+              <h1 className="text-[22px] font-bold tracking-tight text-slate-900">{u.name}</h1>
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
+                <span>{titleize(u.role)}</span>
+                <StatusBadge tone={u.isActive ? "success" : "neutral"}>{u.isActive ? "Active" : "Inactive"}</StatusBadge>
+                {u.employmentStatus ? <StatusBadge tone={tone(u.employmentStatus)}>{titleize(u.employmentStatus)}</StatusBadge> : null}
+                {props.held.total > 0 ? <Link href="/access/outstanding" className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">{props.held.total} key/asset held</Link> : null}
+              </p>
+            </div>
           </div>
-          <UserRowActions user={u} roles={props.roles} canManage={props.canManage} />
+          <div className="shrink-0"><UserRowActions user={u} roles={props.roles} canManage={props.canManage} /></div>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {stats.slice(0, 4).map((s) => (
+            <div key={s.label} className={`rounded-xl border bg-surface px-4 py-3 shadow-sm ${s.alert ? "border-orange-300" : "border-slate-200"}`}>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{s.label}</div>
+              <div className={`mt-0.5 text-xl font-semibold tabular-nums ${s.alert ? "text-orange-600" : "text-slate-900"}`}>{s.value}</div>
+            </div>
+          ))}
         </div>
       </div>
 

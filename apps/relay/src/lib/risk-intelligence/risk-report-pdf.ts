@@ -19,10 +19,11 @@ import { format } from "date-fns"
 import path from "path"
 import fs from "fs"
 
-// ── Types (re-exported from client-safe module) ───────────────────────────────
+// ── Types (imported from client-safe module; re-exported for consumers) ───────
+import type { ReportType } from "./report-types"
+import { REPORT_TYPE_LABELS } from "./report-types"
 export type { ReportType } from "./report-types"
 export { REPORT_TYPE_LABELS } from "./report-types"
-import type { ReportType } from "./report-types"
 
 export interface AiInterpretation {
   executiveSummary?: string

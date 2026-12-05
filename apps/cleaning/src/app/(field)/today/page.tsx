@@ -22,31 +22,40 @@ function progress(job: Job) {
   return { done, total: items.length }
 }
 
+const STATUS_META: Record<string, { label: string; cls: string }> = {
+  IN_PROGRESS: { label: "In progress", cls: "bg-amber-100 text-amber-800" },
+  COMPLETED: { label: "Done", cls: "bg-emerald-100 text-emerald-800" },
+  SCHEDULED: { label: "Scheduled", cls: "bg-slate-100 text-slate-600" },
+  ASSIGNED: { label: "Upcoming", cls: "bg-brand-100 text-brand-800" },
+}
+
 function JobCard({ job, tz }: { job: Job; tz: string }) {
   const jtz = job.serviceLocation.timezone ?? tz
   const p = progress(job)
-  const clockedIn = job.timeEntries.length > 0
+  const pct = p.total ? Math.round((p.done / p.total) * 100) : 0
+  const addr = [job.serviceLocation.addressLine1, job.serviceLocation.city, job.serviceLocation.state].filter(Boolean).join(", ")
+  const st = STATUS_META[job.status] ?? STATUS_META.SCHEDULED
   return (
-    <Link href={`/job/${job.id}`}>
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 active:bg-slate-50">
-        <div className="flex items-center justify-between">
-          <span className="text-lg font-semibold text-slate-900">{formatTimeInZone(job.scheduledStart, jtz)}</span>
-          {clockedIn ? (
-            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">Clocked in</span>
+    <Link href={`/job/${job.id}`} className="group block rounded-2xl border border-slate-200 bg-surface p-3.5 shadow-sm transition active:bg-slate-50">
+      <div className="flex items-start gap-3">
+        <div className="w-14 shrink-0 text-center">
+          <div className="text-[15px] font-bold tabular-nums text-slate-900">{formatTimeInZone(job.scheduledStart, jtz).replace(/\s?(AM|PM)/i, "")}</div>
+          <div className="text-[10px] font-medium uppercase text-slate-400">{/(AM|PM)/i.exec(formatTimeInZone(job.scheduledStart, jtz))?.[0] ?? ""}</div>
+        </div>
+        <div className="min-w-0 flex-1 border-l border-slate-100 pl-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="truncate text-[15px] font-semibold text-slate-900">{job.serviceLocation.customer.name}</div>
+            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${st.cls}`}>{st.label}</span>
+          </div>
+          <div className="truncate text-[13px] text-slate-500">{job.serviceLocation.name}</div>
+          {addr ? <div className="truncate text-[12px] text-slate-400">{addr}</div> : null}
+          {p.total > 0 ? (
+            <div className="mt-2 flex items-center gap-2">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><i className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} /></div>
+              <span className="text-[11px] font-medium tabular-nums text-slate-500">{p.done}/{p.total}</span>
+            </div>
           ) : null}
         </div>
-        <div className="mt-1 text-base font-medium text-slate-900">{job.serviceLocation.customer.name}</div>
-        <div className="text-sm text-slate-500">{job.serviceLocation.name}</div>
-        {[job.serviceLocation.addressLine1, job.serviceLocation.city, job.serviceLocation.state].filter(Boolean).length ? (
-          <div className="mt-1 text-sm text-slate-400">
-            {[job.serviceLocation.addressLine1, job.serviceLocation.city, job.serviceLocation.state].filter(Boolean).join(", ")}
-          </div>
-        ) : null}
-        {p.total > 0 ? (
-          <div className="mt-2 text-xs font-medium text-slate-500">
-            Checklist {p.done}/{p.total}
-          </div>
-        ) : null}
       </div>
     </Link>
   )
@@ -91,8 +100,12 @@ export default async function TodayPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Today&apos;s Work</h1>
-        <p className="mt-0.5 text-sm text-slate-500">{now.toFormat("cccc, LLLL d")}</p>
+        <h1 className="text-[26px] font-bold tracking-tight text-slate-900">
+          {now.hour < 12 ? "Good morning" : now.hour < 17 ? "Good afternoon" : "Good evening"}, {session.name.split(" ")[0]}
+        </h1>
+        <p className="mt-0.5 text-sm text-slate-500">
+          {now.toFormat("cccc, LLLL d")} · {jobs.length === 0 ? "no jobs scheduled" : `${jobs.length} ${jobs.length === 1 ? "job" : "jobs"} today`}
+        </p>
       </div>
 
       {hasSops ? (

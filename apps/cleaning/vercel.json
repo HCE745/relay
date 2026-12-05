@@ -1,10 +1,5 @@
 {
   "buildCommand": "pnpm exec prisma migrate deploy && pnpm exec prisma generate && pnpm exec next build",
-  "build": {
-    "env": {
-      "VERCEL_FORCE_NO_BUILD_CACHE": "1"
-    }
-  },
   "crons": [
     {
       "path": "/api/cron/generate-jobs",

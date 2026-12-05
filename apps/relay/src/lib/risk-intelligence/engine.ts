@@ -29,6 +29,7 @@ import { analyzeEmployeeVoice }         from "./domains/employee-voice"
 import { analyzeRegulatoryAwareness }   from "./domains/regulatory-awareness"
 import { upsertFindingsFromDomain, markStaleFindings } from "./registry"
 import { interpretAssessment }          from "./ai-interpreter"
+import { runRegulatoryLibraryAnalysis } from "./regulatory-ai-analyzer"
 
 const WEEKLY_INTERVAL_DAYS = 7
 
@@ -166,6 +167,13 @@ export async function runRiskAnalysis(
         },
       },
     })
+
+    // ── Phase IV: regulatory library analysis (non-fatal) ────────────────────
+    try {
+      await runRegulatoryLibraryAnalysis(orgId, assessment.id)
+    } catch (err) {
+      console.error("[risk-engine] Regulatory library analysis failed (non-fatal):", err)
+    }
 
     // ── Update org scheduling; release lease ─────────────────────────────────
     const nextAssessmentAt = new Date(Date.now() + WEEKLY_INTERVAL_DAYS * 24 * 60 * 60 * 1000)

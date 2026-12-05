@@ -1784,6 +1784,17 @@ model RiskFinding {
   regulatoryRef  String?
   regulatoryNote String?
 
+  // Phase IV: library-linked regulatory metadata
+  regulatoryReferenceId       String?
+  jurisdictionCode            String?
+  missingInformation          String?
+  potentialConsequences       String?
+  assessmentLimitationsNote   String?
+  regulatoryManagementStatus  String?  @default("PENDING_REVIEW") // PENDING_REVIEW | UNDER_REVIEW | REVIEWED | DISMISSED | ESCALATED_TO_COUNSEL
+  regulatoryManagementNote    String?
+  regulatoryReviewedAt        DateTime?
+  regulatoryReviewedById      String?
+
   rawSignals     Json     @default("{}")
   formulaVersion Int      @default(1)
 
@@ -1802,6 +1813,7 @@ model RiskFinding {
   updatedAt DateTime @updatedAt
 
   organization        Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  regulatoryReference RegulatoryReference?      @relation(fields: [regulatoryReferenceId], references: [id])
   evidence            RiskFindingEvidence[]
   actions             RiskPreventiveAction[]
   actionLinks         RiskActionFinding[]
@@ -1813,6 +1825,7 @@ model RiskFinding {
   @@index([organizationId, status])
   @@index([organizationId, severity])
   @@index([lastReaffirmedAt])
+  @@index([regulatoryReferenceId])
 }
 
 model RiskFindingEvidence {
@@ -2019,6 +2032,56 @@ model RiskFindingHistoryEvent {
 
   @@index([findingId])
   @@index([organizationId])
+}
+
+// ── Phase IV: Authoritative Regulatory Intelligence ──────────────────────────
+
+model RegulatoryReference {
+  id                              String   @id @default(cuid())
+  country                         String   @default("US")
+  jurisdiction                    String   @default("FEDERAL")
+  jurisdictionType                String   @default("FEDERAL_OSHA") // FEDERAL_OSHA | STATE_PLAN | OTHER
+  regulatoryAuthority             String
+  industryApplicability           String   @default("GENERAL_INDUSTRY") // GENERAL_INDUSTRY | CONSTRUCTION | MARITIME | AGRICULTURE | ALL_INDUSTRIES
+  standardIdentifier              String
+  officialTitle                   String
+  requirementSummary              String
+  applicabilityConditions         String
+  relevantOperationalCircumstances String
+  officialSourceUrl               String
+  secondarySourceUrl              String?
+  relatedDomains                  String   // comma-separated RiskDomain values
+  effectiveDate                   DateTime?
+  lastVerifiedAt                  DateTime
+  referenceVersion                String   @default("1.0")
+  verificationStatus              String   @default("VERIFIED") // VERIFIED | PENDING_REVIEW | SUPERSEDED | INACTIVE
+  isSuperseded                    Boolean  @default(false)
+  supersededById                  String?
+  dedupTag                        String   @unique // e.g. "US:FEDERAL:29CFR1910.147"
+  notes                           String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  findings  RiskFinding[]
+  versions  RegulatoryReferenceVersion[]
+
+  @@index([jurisdiction, industryApplicability])
+  @@index([verificationStatus])
+}
+
+model RegulatoryReferenceVersion {
+  id                String   @id @default(cuid())
+  referenceId       String
+  version           String
+  changeDescription String
+  content           Json
+  createdAt         DateTime @default(now())
+  createdById       String?
+
+  reference RegulatoryReference @relation(fields: [referenceId], references: [id], onDelete: Cascade)
+
+  @@index([referenceId])
 }
 
 model LegalAcceptance {

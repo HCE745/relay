@@ -199,6 +199,44 @@ export const CONCERN_EFFECTIVENESS_STATUSES: EffectivenessStatus[] = [
   "INSUFFICIENT_EVIDENCE",
 ]
 
+// ── Phase IV: Regulatory Awareness types ─────────────────────────────────────
+
+export type RegulatoryManagementStatus =
+  | "PENDING_REVIEW"
+  | "UNDER_REVIEW"
+  | "REVIEWED"
+  | "DISMISSED"
+  | "ESCALATED_TO_COUNSEL"
+
+export const REGULATORY_MANAGEMENT_STATUS_LABELS: Record<RegulatoryManagementStatus, string> = {
+  PENDING_REVIEW:          "Pending Review",
+  UNDER_REVIEW:            "Under Review",
+  REVIEWED:                "Reviewed",
+  DISMISSED:               "Dismissed",
+  ESCALATED_TO_COUNSEL:    "Escalated to Counsel",
+}
+
+export type RegulatoryVerificationStatus = "VERIFIED" | "PENDING_REVIEW" | "SUPERSEDED" | "INACTIVE"
+
+export const REGULATORY_VERIFICATION_STATUS_LABELS: Record<RegulatoryVerificationStatus, string> = {
+  VERIFIED:        "Verified",
+  PENDING_REVIEW:  "Pending Review",
+  SUPERSEDED:      "Superseded",
+  INACTIVE:        "Inactive",
+}
+
+// A regulatory finding from the library-grounded AI analysis
+export interface RegulatoryLibraryFinding {
+  referenceId:               string   // must exist in RegulatoryReference table
+  severity:                  RiskSeverity
+  rationale:                 string   // why this reference may apply
+  missingInformation:        string   // what data would be needed for a full assessment
+  potentialConsequences:     string   // documented potential consequences
+  confidence:                number   // 0.0 – 1.0
+  recommendedProfessionalReview: boolean
+  assessmentLimitationsNote: string
+}
+
 // Assessment lease duration in minutes. If a lease older than this is found,
 // it is considered abandoned and may be claimed by a new run.
 export const ASSESSMENT_LEASE_MINUTES = 15

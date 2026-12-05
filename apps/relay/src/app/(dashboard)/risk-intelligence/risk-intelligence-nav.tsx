@@ -9,6 +9,7 @@ const TABS = [
   { href: "/risk-intelligence/domains",     label: "Domains" },
   { href: "/risk-intelligence/trends",      label: "Trends" },
   { href: "/risk-intelligence/actions",     label: "Actions" },
+  { href: "/risk-intelligence/regulatory",  label: "Regulatory" },
   { href: "/risk-intelligence/assessments", label: "Assessments" },
 ]
 

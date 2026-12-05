@@ -14,7 +14,6 @@ import { PortalAccess } from "@/components/portal/portal-access"
 import { MessageThread } from "@/components/messages/message-thread"
 import { listProposalsForCustomer } from "@/lib/data/proposals"
 import { formatMoney, invoiceNo } from "@/lib/money"
-import { PageHeader } from "@/components/ui/placeholder"
 import { Card, StatusPill } from "@/components/ui/controls"
 import { EditCustomerButton } from "@/components/customers/customer-dialogs"
 import { ContactsSection } from "@/components/customers/contacts-section"
@@ -61,34 +60,58 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
     workOrders: await orgHasCapability(session.organizationId, "operations.workOrders"),
   }
 
+  const initials = customer.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?"
+  const siteCount = customer.serviceLocations.length
+  const contactCount = customer.contacts.length
+
   return (
     <div className="space-y-6">
-      <div>
+      <div className="space-y-3">
         <Link href="/customers" className="text-sm text-slate-500 hover:text-brand">
           ← Customers
         </Link>
-        <div className="mt-2 flex items-start justify-between">
-          <PageHeader title={customer.name} subtitle={customer.primaryContactName || undefined} />
-          <div className="flex items-center gap-3">
-            <StatusPill active={customer.isActive} />
+        {/* Record header — identity, status and primary actions in one band. */}
+        <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-4">
+            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-brand-100 text-xl font-bold text-brand-800">{initials}</span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-[22px] font-bold tracking-tight text-slate-900">{customer.name}</h1>
+                <StatusPill active={customer.isActive} />
+              </div>
+              {customer.primaryContactName ? <p className="text-sm text-slate-500">{customer.primaryContactName}</p> : null}
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-slate-500">
+                {customer.email ? <span className="truncate">{customer.email}</span> : null}
+                {customer.phone ? <span>{customer.phone}</span> : null}
+                <span>{PAYMENT_TERMS_LABEL[customer.paymentTerms] ?? customer.paymentTerms}</span>
+              </div>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
             <EditCustomerButton customer={customer} />
             <CustomerArchiveButton customerId={customer.id} isArchived={!!customer.archivedAt} exclusionCount={exclusionCount} />
           </div>
         </div>
+
+        {/* At-a-glance stat strip */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {billing ? <StatTile label="Outstanding" value={formatMoney(billing.outstanding)} alert={Number(billing.outstanding) > 0} /> : null}
+          <StatTile label={siteCount === 1 ? "Service site" : "Service sites"} value={String(siteCount)} />
+          <StatTile label={contactCount === 1 ? "Contact" : "Contacts"} value={String(contactCount)} />
+          <StatTile label="Exclusions" value={String(exclusionCount)} alert={exclusionCount > 0} />
+        </div>
+
         {exclusionCount > 0 ? (
-          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
             This customer is linked to {exclusionCount} documented service {exclusionCount === 1 ? "exclusion" : "exclusions"}.{" "}
             <Link href="/service-areas" className="underline">Review in Service areas →</Link>
           </div>
         ) : null}
       </div>
 
-      {(customer.email || customer.phone || customer.billingAddress || customer.billingEmail || customer.notes) && (
+      {(customer.billingAddress || customer.billingEmail || customer.notes) && (
         <Card className="grid gap-4 p-5 sm:grid-cols-2">
-          {customer.email ? <Detail label="Email" value={customer.email} /> : null}
-          {customer.phone ? <Detail label="Phone" value={customer.phone} /> : null}
           {customer.billingEmail ? <Detail label="Billing email" value={customer.billingEmail} /> : null}
-          <Detail label="Payment terms" value={PAYMENT_TERMS_LABEL[customer.paymentTerms] ?? customer.paymentTerms} />
           {customer.billingAddress ? <Detail label="Billing address" value={customer.billingAddress} /> : null}
           {customer.notes ? <Detail label="Notes" value={customer.notes} /> : null}
         </Card>
@@ -202,6 +225,15 @@ function Detail({ label, value }: { label: string; value: string }) {
     <div>
       <dt className="text-xs uppercase tracking-wide text-slate-400">{label}</dt>
       <dd className="whitespace-pre-wrap text-sm text-slate-800">{value}</dd>
+    </div>
+  )
+}
+
+function StatTile({ label, value, alert = false }: { label: string; value: string; alert?: boolean }) {
+  return (
+    <div className={`rounded-xl border bg-surface px-4 py-3 shadow-sm ${alert ? "border-orange-300" : "border-slate-200"}`}>
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{label}</div>
+      <div className={`mt-0.5 text-xl font-semibold tabular-nums ${alert ? "text-orange-600" : "text-slate-900"}`}>{value}</div>
     </div>
   )
 }

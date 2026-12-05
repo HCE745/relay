@@ -86,19 +86,6 @@ Configure in GitHub → Settings → Secrets and variables → Actions:
 GitHub → Actions → Production Deploy → Run workflow → Branch: main
 ```
 
-## Incident audit migration (migration 0085)
-
-Commit `8af60ee` (incident audit timeline + response metrics + PDF report) is on
-`main` but migration 0085 has NOT yet been applied to production.
-
-**To deploy:**
-1. Ensure `DIRECT_DATABASE_URL` is configured as a GitHub Actions secret
-2. Push local `main` to origin: `git push origin main`
-3. CI will: type-check → test → back up DB → apply 0085 → deploy to Vercel → smoke test
-
-The incident audit features are gated behind migration 0085 at the Prisma schema level;
-the app will error on those pages until the migration is applied.
-
 ## Manual rollback procedure
 
 If a deployment introduces a regression:

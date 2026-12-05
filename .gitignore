@@ -1,7 +1,10 @@
 # Monorepo root — see each app's own .gitignore for app-specific entries.
 
 # dependencies
-node_modules/
+# No trailing slash: also ignores a `node_modules` SYMLINK (not just the dir),
+# which `git add -A` would otherwise stage — a dangling symlink in a fresh
+# checkout breaks `pnpm install` on CI (ERR_PNPM_ENOENT mkdir node_modules).
+node_modules
 .pnp
 .pnp.*
 

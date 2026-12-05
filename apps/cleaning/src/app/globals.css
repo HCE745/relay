@@ -182,7 +182,8 @@
 :root[data-theme="petrol"]{--brand:#0c7795;--brand-50:#edfafd;--brand-100:#d0f1f8;--brand-200:#a7e4f0;--brand-300:#6ccfe4;--brand-400:#2fb2cf;--brand-500:#1494b4;--brand-600:#0c7795;--brand-700:#0e6079;--brand-800:#134f63;--brand-900:#144254;}
 
 /* ─────────────────────────────────────────────────────────────────────────
-   DARK MODE. Independent of the color theme: a theme owns the brand ramp, while
+   DARK MODE. Independent of the color theme (applied via data-mode on <html>).
+   A theme owns the brand ramp, while
    mode owns surfaces + the neutral ramp. We re-point the SAME tokens the light
    system defines, so every bg-surface / text-slate-* / border-slate-* across the
    app shifts coherently — no per-component dark classes. Key decisions:

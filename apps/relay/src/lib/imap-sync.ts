@@ -344,12 +344,21 @@ async function processMessage(
     }).catch(err => console.error("[imap-sync] activity creation failed:", err))
   }
 
-  // NDR / hard bounce detection: emails from mailer-daemon or postmaster indicate a bounce.
-  // Extract the original recipient and suppress them so sequences don't re-send.
+  // NDR bounce detection: emails from mailer-daemon or postmaster indicate a bounce.
+  // Hard bounces (5xx SMTP codes, permanent) → suppress the address.
+  // Soft bounces (4xx SMTP codes, transient) → mark the email but do NOT suppress.
   if (direction === "received") {
     const fromNorm = msg.from.toLowerCase()
     const isNdr = fromNorm.startsWith("mailer-daemon@") || fromNorm.startsWith("postmaster@")
     if (isNdr) {
+      // Determine bounce type from SMTP status codes embedded in the NDR body.
+      // RFC 3464 DSNs include "Status: 4.x.x" or "Status: 5.x.x" lines.
+      // A leading 4 is a transient (soft) failure; 5 is a permanent (hard) failure.
+      const bodyText = msg.bodyText ?? ""
+      const smtpCodeMatch = bodyText.match(/\b([45])\d{2}\b/) ?? bodyText.match(/Status:\s*([45])\.\d/i)
+      const isSoftBounce = smtpCodeMatch?.[1] === "4"
+      const bounceType = isSoftBounce ? "soft" : "hard"
+
       // Try to find which outbound email bounced: look for an email we sent to any address
       // in the bounce message subject or body. The simplest reliable approach is to find
       // the most recent outbound email that was sent to the original address. Many NDR messages
@@ -359,7 +368,7 @@ async function processMessage(
         const subjectMatch = msg.subject?.match(/(?:to|for|failed|rejected)[^<]*<([^>]+)>/i)
         if (subjectMatch?.[1]) return subjectMatch[1].toLowerCase()
         // Look in body text for email addresses that aren't the sender
-        const bodyMatches = (msg.bodyText ?? "").match(/[\w.+-]+@[\w-]+\.[\w.]+/g)
+        const bodyMatches = bodyText.match(/[\w.+-]+@[\w-]+\.[\w.]+/g)
         if (bodyMatches) {
           const candidates = bodyMatches
             .map(e => e.toLowerCase())
@@ -370,20 +379,23 @@ async function processMessage(
       })()
 
       if (originalTo) {
-        // Add to suppression list; upsert to avoid duplicates
-        await prisma.unsubscribeRecord.upsert({
-          where:  { email: originalTo },
-          update: { reason: "BOUNCED", source: "BOUNCE", notes: `NDR from ${msg.from}: ${msg.subject}` },
-          create: { email: originalTo, reason: "BOUNCED", source: "BOUNCE", notes: `NDR from ${msg.from}: ${msg.subject}` },
-        }).catch(err => console.error("[imap-sync] NDR suppression failed:", err))
+        // Hard bounces → add to suppression list (do not contact again).
+        // Soft bounces → mark the email only; the sender can retry manually.
+        if (!isSoftBounce) {
+          await prisma.unsubscribeRecord.upsert({
+            where:  { email: originalTo },
+            update: { reason: "BOUNCED", source: "BOUNCE", notes: `NDR from ${msg.from}: ${msg.subject}` },
+            create: { email: originalTo, reason: "BOUNCED", source: "BOUNCE", notes: `NDR from ${msg.from}: ${msg.subject}` },
+          }).catch(err => console.error("[imap-sync] NDR suppression failed:", err))
+        }
 
-        // Mark any existing CrmEmail for this address as bounced
+        // Mark any existing CrmEmail for this address as bounced (hard or soft)
         await prisma.crmEmail.updateMany({
           where:   { toAddress: originalTo, direction: "sent", bouncedAt: null },
-          data:    { bouncedAt: msg.sentAt, bounceType: "hard" },
+          data:    { bouncedAt: msg.sentAt, bounceType },
         }).catch(() => null)
 
-        console.log(`[imap-sync] NDR detected: suppressing ${originalTo} (bounce from ${msg.from})`)
+        console.log(`[imap-sync] NDR detected: ${bounceType} bounce for ${originalTo} (from ${msg.from})`)
         result.bounces = (result.bounces ?? 0) + 1
       }
     }

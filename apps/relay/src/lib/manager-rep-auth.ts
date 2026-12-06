@@ -4,15 +4,18 @@ import { prisma } from "@/lib/prisma"
 export interface ManagerRepViewInfo {
   session: SalesSessionInfo
   viewingRep: { id: string; name: string; email: string; role: string }
-  isReadOnly: true
+  isReadOnly: boolean
+  isSelfView: boolean
 }
 
 /**
- * Authorize a manager's read-only access to a specific rep's workspace.
+ * Authorize a manager's access to a specific rep's workspace.
  *
  * Rules:
  * - Caller must be admin_sales or super_admin.
- * - Target rep must exist, be active, and have role "sales_rep".
+ * - If repId === session.salesUserId, this is a self-view (manager viewing their own work);
+ *   isReadOnly is false so they can take actions on their own prospects.
+ * - Otherwise, target rep must have role "sales_rep" and be active.
  * - admin_sales may only view reps where rep.managerId === session.salesUserId.
  * - super_admin may view any rep.
  *
@@ -22,6 +25,22 @@ export async function getManagerRepView(repId: string): Promise<ManagerRepViewIn
   const session = await getSalesSession()
   if (!session) return null
   if (!session.isManager) return null
+
+  // Self-view: manager accessing their own workspace directly (no impersonation needed).
+  // isSuperAdmin users use salesUserId "sa" so they don't have a real rep record.
+  if (!session.isSuperAdmin && repId === session.salesUserId) {
+    const self = await prisma.salesUser.findUnique({
+      where: { id: repId },
+      select: { id: true, name: true, email: true, role: true, isActive: true },
+    })
+    if (!self || !self.isActive) return null
+    return {
+      session,
+      viewingRep: { id: self.id, name: self.name, email: self.email, role: self.role },
+      isReadOnly: false,
+      isSelfView: true,
+    }
+  }
 
   const rep = await prisma.salesUser.findUnique({
     where: { id: repId },
@@ -39,5 +58,6 @@ export async function getManagerRepView(repId: string): Promise<ManagerRepViewIn
     session,
     viewingRep: { id: rep.id, name: rep.name, email: rep.email, role: rep.role },
     isReadOnly: true,
+    isSelfView: false,
   }
 }

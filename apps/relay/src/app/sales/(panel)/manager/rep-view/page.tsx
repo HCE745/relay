@@ -2,7 +2,7 @@ import { redirect } from "next/navigation"
 import { getSalesSession } from "@/lib/sales-auth"
 import { prisma } from "@/lib/prisma"
 import Link from "next/link"
-import { Users, ChevronRight, Clock } from "lucide-react"
+import { Users, ChevronRight, Clock, User } from "lucide-react"
 
 export const dynamic = "force-dynamic"
 
@@ -46,6 +46,33 @@ export default async function RepViewPickerPage() {
           Select a representative to inspect their CRM workspace in read-only mode.
         </p>
       </div>
+
+      {/* My Workspace — available to admin_sales users who are not pure super admins */}
+      {!session.isSuperAdmin && (
+        <div className="mb-4">
+          <p className="text-xs text-gray-500 uppercase tracking-wide font-medium mb-2">Your workspace</p>
+          <div className="rounded-lg border border-indigo-700/40 overflow-hidden">
+            <Link
+              href={`/sales/manager/rep-view/${session.salesUserId}`}
+              className="flex items-center gap-4 px-5 py-4 bg-indigo-900/20 hover:bg-indigo-900/30 transition-colors group"
+            >
+              <div className="w-9 h-9 rounded-full bg-indigo-600/20 flex items-center justify-center shrink-0">
+                <User className="w-4 h-4 text-indigo-400" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-white truncate">{session.salesUserName} (You)</p>
+                <p className="text-xs text-indigo-400 truncate">My prospects, follow-ups, and activity</p>
+              </div>
+              <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-indigo-400 shrink-0" />
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {/* Rep divider label */}
+      {reps.length > 0 && (
+        <p className="text-xs text-gray-500 uppercase tracking-wide font-medium mb-2">Your reps</p>
+      )}
 
       {reps.length === 0 ? (
         <div className="rounded-lg border border-gray-800 bg-gray-900/40 px-6 py-10 text-center">

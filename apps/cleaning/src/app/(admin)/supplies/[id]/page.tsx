@@ -4,10 +4,11 @@ import { getSession } from "@/lib/session"
 import { canManageAccounts } from "@/lib/rbac"
 import { orgHasCapability } from "@/lib/page-guards"
 import { getSupply, isLowStock } from "@/lib/data/supplies"
+import { listInventoryLocations } from "@/lib/data/inventory"
 import { formatMoney } from "@/lib/money"
 import { PageHeader, UpgradeNotice } from "@/components/ui/placeholder"
 import { Card, StatusBadge } from "@/components/ui/controls"
-import { EditSupplyButton, AdjustStockButton } from "@/components/supplies/supply-dialogs"
+import { EditSupplyButton, AdjustStockButton, TransferStockButton } from "@/components/supplies/supply-dialogs"
 
 export const dynamic = "force-dynamic"
 const CAP = "supplies.inventory"
@@ -32,6 +33,10 @@ export default async function SupplyDetailPage({ params }: { params: Promise<{ i
   const { id } = await params
   const supply = await getSupply(orgId, id)
   if (!supply) notFound()
+  // Location-to-location transfers apply only to location-tracked supplies.
+  const transferLocations = supply.trackByLocation
+    ? (await listInventoryLocations(orgId)).filter((l) => l.isActive).map((l) => ({ id: l.id, name: l.name, kind: l.kind }))
+    : []
   const low = isLowStock(supply)
   const initials = supply.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?"
   const totalValue = supply.costPerUnit ? formatMoney((Number(supply.currentStock.toString()) * Number(supply.costPerUnit.toString())).toFixed(2)) : "—"
@@ -54,6 +59,7 @@ export default async function SupplyDetailPage({ params }: { params: Promise<{ i
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <AdjustStockButton supplyId={supply.id} unit={supply.unit} />
+            {supply.trackByLocation ? <TransferStockButton supplyId={supply.id} unit={supply.unit} locations={transferLocations} /> : null}
             <EditSupplyButton
               supply={{ id: supply.id, name: supply.name, unit: supply.unit, reorderThreshold: supply.reorderThreshold.toString(), costPerUnit: supply.costPerUnit ? supply.costPerUnit.toString() : "", kind: supply.kind, purchaseUnit: supply.purchaseUnit, unitsPerPurchase: supply.unitsPerPurchase ? supply.unitsPerPurchase.toString() : "", usageUnit: supply.usageUnit, stockPerUsage: supply.stockPerUsage ? supply.stockPerUsage.toString() : "", trackByLocation: supply.trackByLocation }}
             />

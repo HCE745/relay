@@ -176,3 +176,74 @@ export function AdjustStockButton({ supplyId, unit }: { supplyId: string; unit: 
     </>
   )
 }
+
+export type TransferLocation = { id: string; name: string; kind: string }
+
+// Location-to-location stock transfer for a location-tracked supply. Posts a
+// TRANSFER stock transaction to the existing endpoint (debits `from`, credits
+// `to`; net-zero on-hand). Shown only when the supply is tracked by location.
+export function TransferStockButton({ supplyId, unit, locations }: { supplyId: string; unit: string; locations: TransferLocation[] }) {
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
+  const [fromLocationId, setFrom] = useState("")
+  const [toLocationId, setTo] = useState("")
+  const [quantity, setQuantity] = useState("")
+  const [note, setNote] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (fromLocationId && fromLocationId === toLocationId) return setError("Choose two different locations.")
+    setSaving(true)
+    setError(null)
+    const res = await apiSend("/api/inventory/transactions", "POST", {
+      type: "TRANSFER",
+      supplyId,
+      quantity: Number(quantity),
+      fromLocationId,
+      toLocationId,
+      note: note || undefined,
+    })
+    setSaving(false)
+    if (!res.ok) return setError(res.error)
+    setOpen(false)
+    setFrom(""); setTo(""); setQuantity(""); setNote("")
+    router.refresh()
+  }
+
+  const locName = (l: TransferLocation) => `${l.name}${l.kind ? ` (${l.kind.toLowerCase()})` : ""}`
+  const canSubmit = !!fromLocationId && !!toLocationId && fromLocationId !== toLocationId && Number(quantity) > 0
+
+  return (
+    <>
+      <Button size="sm" variant="secondary" onClick={() => setOpen(true)} disabled={locations.length < 2}>Transfer</Button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Transfer stock">
+        <form onSubmit={submit} className="space-y-4">
+          <p className="text-sm text-slate-600">Move {unit}s from one inventory location to another. On-hand total is unchanged.</p>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="From" htmlFor="tr-from">
+              <Select id="tr-from" value={fromLocationId} onChange={(e) => setFrom(e.target.value)} required>
+                <option value="">Select…</option>
+                {locations.map((l) => (<option key={l.id} value={l.id}>{locName(l)}</option>))}
+              </Select>
+            </Field>
+            <Field label="To" htmlFor="tr-to">
+              <Select id="tr-to" value={toLocationId} onChange={(e) => setTo(e.target.value)} required>
+                <option value="">Select…</option>
+                {locations.map((l) => (<option key={l.id} value={l.id} disabled={l.id === fromLocationId}>{locName(l)}</option>))}
+              </Select>
+            </Field>
+          </div>
+          <Field label="Quantity" htmlFor="tr-qty" hint={`in ${unit}s`}><Input id="tr-qty" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} required /></Field>
+          <Field label="Note" htmlFor="tr-note"><Input id="tr-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional — e.g. restocking site closet" /></Field>
+          {error ? <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={saving || !canSubmit}>{saving ? "Transferring…" : "Transfer stock"}</Button>
+          </div>
+        </form>
+      </Modal>
+    </>
+  )
+}

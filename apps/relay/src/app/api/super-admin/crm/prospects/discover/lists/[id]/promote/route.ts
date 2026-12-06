@@ -75,17 +75,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         duplicate.assignedToId &&
         duplicate.assignedToId !== info.salesUserId
       ) {
+        const ownerName = duplicate.assignedToName ?? "another salesperson"
         return NextResponse.json({
           error:               "conflict",
-          message:             `${result.companyName} is already assigned to another salesperson. Contact your manager to request reassignment.`,
+          message:             `${result.companyName} is already assigned to ${ownerName}. Contact your manager to request reassignment.`,
           conflictingProspectId: duplicate.id,
+          ownedBy:             ownerName,
         }, { status: 409 })
       }
 
-      // Link the result to the existing Prospect.
+      // Link the result to the existing Prospect; mark as claimed.
+      const claimerId = info.isSuperAdmin ? null : info.salesUserId
       await prisma.prospectResearchResult.update({
         where: { id: result.id },
-        data:  { prospectId: duplicate.id, promotedAt: new Date() },
+        data:  {
+          prospectId:  duplicate.id,
+          promotedAt:  new Date(),
+          ...(claimerId ? { claimedById: claimerId, claimedAt: new Date() } : {}),
+        },
       })
 
       // If the existing Prospect is unowned and the caller is a rep/manager, claim it.
@@ -145,9 +152,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       })
     }
 
+    const claimerId = info.isSuperAdmin ? null : info.salesUserId
     await prisma.prospectResearchResult.update({
       where: { id: result.id },
-      data:  { prospectId: prospect.id, promotedAt: new Date() },
+      data:  {
+        prospectId: prospect.id,
+        promotedAt: new Date(),
+        ...(claimerId ? { claimedById: claimerId, claimedAt: new Date() } : {}),
+      },
     })
 
     promoted.push({ resultId: result.id, prospectId: prospect.id })

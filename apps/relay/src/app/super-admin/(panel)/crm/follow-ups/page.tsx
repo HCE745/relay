@@ -194,10 +194,10 @@ export default async function FollowUpsQueuePage() {
       enrolledAt:   f.enrollment.enrolledAt.toISOString(),
       lastContactAt: f.enrollment.lastContactAt?.toISOString() ?? null,
       sequence: f.enrollment.sequence,
-      demoCall: {
-        ...f.enrollment.demoCall,
-        organization: f.enrollment.demoCall.organization ?? null,
-      },
+      // demoCall is optional since migration 0092; SA follow-up queue only handles demoCall-based enrollments
+      demoCall: f.enrollment.demoCall
+        ? { ...f.enrollment.demoCall, organization: f.enrollment.demoCall.organization ?? null }
+        : { id: "", contactName: "Unknown", contactEmail: "", companyName: null, contactRole: null, callStatus: "Unknown", organization: null },
     },
   })
 
@@ -209,7 +209,7 @@ export default async function FollowUpsQueuePage() {
       id: string; contactName: string; contactEmail: string; companyName: string | null
       contactRole: string | null; callStatus: string
       organization: { id: string; name: string; lifecycleStatus: string } | null
-    }
+    } | null
     followUps?: { sentAt: Date | null; stepNumber: number }[]
   }
   const toEnrollment = (e: EnrollmentInput): EnrollmentCardData => ({
@@ -221,10 +221,9 @@ export default async function FollowUpsQueuePage() {
     lastContactAt: e.lastContactAt?.toISOString() ?? null,
     currentStep:  e.currentStep,
     sequence:     e.sequence,
-    demoCall: {
-      ...e.demoCall,
-      organization: e.demoCall.organization ?? null,
-    },
+    demoCall: e.demoCall
+      ? { ...e.demoCall, organization: e.demoCall.organization ?? null }
+      : { id: "", contactName: "Unknown", contactEmail: "", companyName: null, contactRole: null, callStatus: "Unknown", organization: null },
     followUps: "followUps" in e
       ? (e.followUps as { sentAt: Date | null; stepNumber: number }[]).map(f => ({
           sentAt:     f.sentAt?.toISOString() ?? null,

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getSession } from "@/lib/session"
+import { getSalesSession } from "@/lib/sales-auth"
 import { prisma } from "@/lib/prisma"
 
 // ── Anthropic web-search call ─────────────────────────────────────────────────
@@ -20,6 +21,9 @@ interface ResearchData {
   suggestedDemoEmphasis: string
   suggestedOutreachAngle: string
   decisionMakerTitles: string[]
+  relayUseCases: string[]
+  discoveryQuestions: string[]
+  talkingPoints: string[]
   aiFitScore: number
   confidenceScore: number
   employeeCountMin: number | null
@@ -58,51 +62,59 @@ async function researchCompany(
     contextLines.push(`Known locations: ${locationsCount}`)
   }
 
-  const prompt = `You are a B2B sales researcher for Relay (getrelay.software), an operations management platform for multi-location businesses. Relay helps companies manage daily tasks, checklists, team communication, and compliance across multiple sites.
+  const prompt = `You are a B2B sales researcher for Relay (getrelay.software), an operational coordination platform built specifically for manufacturing and industrial facilities. Relay helps plants and facilities manage daily tasks, shift handoffs, maintenance requests, issue reporting, QR-code asset tracking, safety checklists, and cross-team communication.
 
-Research the following company thoroughly using web search:
+Research the following company using web search:
 
 ${contextLines.join("\n")}
 
-Your goal is to assess how good a fit this company is for Relay and to gather intelligence that will help us reach out effectively.
+IMPORTANT RULES:
+- Do NOT fabricate employee names, email addresses, or specific internal operational problems you cannot verify.
+- Clearly distinguish verified facts from reasonable industry assumptions.
+- If you cannot find specific information, say so rather than inventing it.
+- Do not use generic equipment-breakdown messaging as the outreach angle.
 
-Relay's ideal customer profile:
-- Multi-location businesses (2+ locations, sweet spot is 5–50 locations)
-- Industries: manufacturing, food & beverage, warehousing, facilities/property management, retail, healthcare, hospitality, field services
-- 50–500 employees
-- Operational teams that rely on daily task lists, safety checklists, SOPs, or cross-location communication
-- Pain points: paper checklists, siloed communication, compliance tracking, new location onboarding, inconsistent execution across sites
+Relay's ideal customer:
+- Manufacturing plants, food & beverage producers, industrial facilities, warehouses, distribution centers
+- 50–500 employees, single or multi-site (sweet spot: 1–10 facilities)
+- Operational teams dealing with paper-based processes, siloed shift communication, maintenance backlogs, compliance tracking, new employee training
 
-Research tasks:
-1. Find the company's actual employee count and number of locations/sites
-2. Identify the headquarters city and state
-3. Find their LinkedIn company page URL
-4. Understand their operations — what do they do day-to-day across locations?
-5. Identify likely operational pain points that Relay could solve
-6. Determine which Relay features would resonate most (task management, checklists, communication, reporting, compliance)
-7. Identify the titles of people who would make or influence a purchase decision (operations, facilities, regional managers, etc.)
-8. Craft an outreach angle specific to their business
+Research tasks (use web search for each):
+1. Company overview: what they manufacture/produce, what their facilities look like, production process details if available
+2. Actual employee count and number of facilities/plants/sites
+3. Headquarters city and state; note any satellite locations
+4. LinkedIn company page URL
+5. Products they make and their manufacturing process (e.g. injection molding, assembly, food processing, metalworking)
+6. Facility characteristics: shift-based work, seasonal patterns, compliance requirements (FDA, OSHA, ISO, SQF, etc.)
+7. Operational pain points most likely at a company like this — be specific to their industry and size, not generic
+8. How Relay would specifically help this company (match to their operations, not generic "task management")
+9. Potential Relay use cases at this specific company (e.g. "shift handoff notes between production supervisors", "maintenance work order tracking for press machines", "FDA-required sanitation checklists")
+10. Decision-maker titles at a company this size in this industry (operations manager, plant manager, VP manufacturing, maintenance manager, etc.)
+11. 2–3 specific discovery questions a salesperson should ask this company
+12. 2–3 company-specific outreach talking points (not generic)
+13. Best outreach angle: what operational problem should we lead with for THIS company?
 
-Compute an aiFitScore from 0–100 using these rules:
-- Industry fit base:
-  - manufacturing / food & beverage / warehousing / facilities / property management = 80–100 base
-  - retail / healthcare / hospitality / field services = 60–80 base
-  - professional services / tech / finance / other = 30–60 base
-- +15 if 5+ locations, +10 if 3–4 locations, +5 if 2 locations
-- +10 if employee count is in the 50–500 sweet spot
-- +5 to +10 if strong operational complexity signals (multi-site SOPs, compliance requirements, shift-based teams, seasonal staffing, franchise-like operations)
+Fit scoring:
+aiFitScore 0–100:
+- Manufacturing/food & beverage/industrial/warehouse base: 75–100
+- Other industrial/facilities/field services: 55–75
+- Other: 20–55
+- +10 if 2+ facilities, +5 if shift-based, +5 if compliance-heavy, +10 if 50–500 employees
 - Cap at 100
 
-Compute a confidenceScore from 0–100 reflecting how confident you are in the accuracy of the researched data (100 = found detailed verified info, 50 = some info found, 20 = very little public info available).
+confidenceScore 0–100: how much verified information did you find? (90+ = detailed public info, 60 = moderate, 30 = minimal)
 
-Return ONLY a valid JSON object with exactly these fields (no markdown, no explanation):
+Return ONLY valid JSON (no markdown, no explanation):
 {
-  "researchSummary": "2–4 sentence overview of the company, what they do, and their operational structure",
-  "operationalPainPoints": "2–4 sentences on specific pain points Relay could solve for them",
-  "relayFitReasons": "2–3 sentences on why Relay is a strong fit",
-  "suggestedDemoEmphasis": "1–2 sentences on which Relay features to highlight in a demo",
-  "suggestedOutreachAngle": "1–2 sentence cold outreach hook specific to this company",
-  "decisionMakerTitles": ["array", "of", "job titles", "who buy ops software here"],
+  "researchSummary": "3–5 sentence overview: what they make, how big they are, what their operations look like",
+  "operationalPainPoints": "3–5 sentences on SPECIFIC likely pain points, grounded in their industry and size. Distinguish verified from assumed.",
+  "relayFitReasons": "2–3 sentences on why Relay fits THIS company specifically",
+  "suggestedDemoEmphasis": "1–2 sentences on which Relay modules to highlight for this company",
+  "suggestedOutreachAngle": "1–2 sentence opening hook for a cold email — specific to their operation, not generic",
+  "decisionMakerTitles": ["array of job titles that buy or influence ops software at this type of company"],
+  "relayUseCases": ["specific use case 1 at this facility", "specific use case 2", "specific use case 3"],
+  "discoveryQuestions": ["question to ask about their operation 1", "question 2", "question 3"],
+  "talkingPoints": ["talking point 1 specific to this company", "talking point 2", "talking point 3"],
   "aiFitScore": 0,
   "confidenceScore": 0,
   "employeeCountMin": null,
@@ -119,16 +131,16 @@ Return ONLY a valid JSON object with exactly these fields (no markdown, no expla
       headers: {
         "x-api-key":         apiKey,
         "anthropic-version": "2023-06-01",
-        "anthropic-beta":    "web-search-2025-03-05",
         "content-type":      "application/json",
       },
       body: JSON.stringify({
-        model:      "claude-sonnet-5",
-        max_tokens: 2000,
+        model:      "claude-sonnet-5-5",
+        max_tokens: 2500,
         tools: [
           {
-            type: "web_search_20250305",
-            name: "web_search",
+            type:     "web_search_20260209",
+            name:     "web_search",
+            max_uses: 6,
           },
         ],
         messages: [{ role: "user", content: prompt }],
@@ -165,8 +177,11 @@ export async function POST(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await getSession()
-  if (!session?.superAdmin) {
+  // Allow super admins and authorized sales reps (with ownership check)
+  const session   = await getSession()
+  const salesInfo = session?.superAdmin ? null : await getSalesSession()
+
+  if (!session?.superAdmin && !salesInfo) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
@@ -175,6 +190,11 @@ export async function POST(
   const existing = await prisma.prospect.findUnique({ where: { id } })
   if (!existing) {
     return NextResponse.json({ error: "Prospect not found" }, { status: 404 })
+  }
+
+  // Reps may only research their own assigned prospects
+  if (salesInfo?.isRep && existing.assignedToId !== salesInfo.salesUserId) {
+    return NextResponse.json({ error: "You can only research your own prospects" }, { status: 403 })
   }
 
   const research = await researchCompany(
@@ -190,7 +210,9 @@ export async function POST(
     return NextResponse.json({ error: "AI research failed" }, { status: 502 })
   }
 
-  const prospect = await prisma.prospect.update({
+  // relayUseCases, discoveryQuestions, talkingPoints are added in migration 0092;
+  // cast to satisfy the Prisma type until the migration is applied and client regenerated
+  const prospect = await (prisma.prospect.update as (args: unknown) => Promise<unknown>)({
     where: { id },
     data: {
       researchSummary:        research.researchSummary,
@@ -198,7 +220,10 @@ export async function POST(
       relayFitReasons:        research.relayFitReasons,
       suggestedDemoEmphasis:  research.suggestedDemoEmphasis,
       suggestedOutreachAngle: research.suggestedOutreachAngle,
-      decisionMakerTitles:    research.decisionMakerTitles,
+      decisionMakerTitles:    research.decisionMakerTitles   ?? [],
+      relayUseCases:          research.relayUseCases          ?? [],
+      discoveryQuestions:     research.discoveryQuestions     ?? [],
+      talkingPoints:          research.talkingPoints          ?? [],
       aiFitScore:             Math.min(100, Math.max(0, Math.round(research.aiFitScore))),
       confidenceScore:        Math.min(100, Math.max(0, Math.round(research.confidenceScore))),
       employeeCountMin:       research.employeeCountMin ?? existing.employeeCountMin,

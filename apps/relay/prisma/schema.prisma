@@ -2608,8 +2608,12 @@ model CrmSequenceStep {
 // Active enrollment of a contact/DemoCall in a sequence
 model CrmEmailSequenceEnrollment {
   id             String          @id @default(cuid())
-  demoCallId     String
-  demoCall       DemoCall        @relation(fields: [demoCallId], references: [id], onDelete: Cascade)
+  // demoCallId is nullable — cold-outreach enrollments use prospectId instead
+  demoCallId     String?
+  demoCall       DemoCall?       @relation(fields: [demoCallId], references: [id], onDelete: Cascade)
+  prospectId     String?
+  prospect       Prospect?       @relation("ProspectSequenceEnrollments", fields: [prospectId], references: [id], onDelete: SetNull)
+  contactEmail   String?         // the email address enrolled (may differ from demoCall.contactEmail)
   sequenceId     String
   sequence       CrmSequence     @relation(fields: [sequenceId], references: [id])
   currentStep    Int             @default(0)
@@ -2627,6 +2631,7 @@ model CrmEmailSequenceEnrollment {
   updatedAt      DateTime        @updatedAt
 
   @@index([demoCallId])
+  @@index([prospectId])
   @@index([sequenceId])
   @@index([status])
   @@index([nextFollowUpAt])
@@ -3228,6 +3233,9 @@ model Prospect {
   suggestedDemoEmphasis  String?           @db.Text
   suggestedOutreachAngle String?           @db.Text
   decisionMakerTitles    String[]
+  relayUseCases          String[]          @default([])
+  discoveryQuestions     String[]          @default([])
+  talkingPoints          String[]          @default([])
   confidenceScore        Int?
   currentCrmStatus       ProspectCrmStatus @default(researched)
   assignedToName         String?
@@ -3261,8 +3269,9 @@ model Prospect {
   objections      CrmObjection[]      @relation("ProspectObjections")
   emails          CrmEmail[]          @relation("ProspectEmails")
   goals           SalesGoal[]         @relation("ProspectGoals")
-  researchResults ProspectResearchResult[] @relation("ResearchResultProspect")
-  onboardingHandoffs OnboardingHandoff[] @relation("HandoffProspect")
+  researchResults    ProspectResearchResult[]        @relation("ResearchResultProspect")
+  sequenceEnrollments CrmEmailSequenceEnrollment[]  @relation("ProspectSequenceEnrollments")
+  onboardingHandoffs OnboardingHandoff[]             @relation("HandoffProspect")
   ipEnrichmentMatches IpEnrichmentCache[] @relation("IpEnrichmentProspectMatches")
 
   @@index([aiFitScore])
@@ -3478,7 +3487,8 @@ model SalesUser {
   researchLists            ProspectResearchList[] @relation("SalesUserResearchLists")
   researchJobs             ProspectResearchJob[]  @relation("SalesUserResearchJobs")
   crmRepImpersonationLogs  CrmRepImpersonationLog[] @relation("RepImpersonationLog")
-  createdTemplates         CrmEmailTemplate[]   @relation("RepCreatedTemplates")
+  createdTemplates         CrmEmailTemplate[]       @relation("RepCreatedTemplates")
+  claimedResearchResults   ProspectResearchResult[] @relation("ResearchResultClaimedBy")
   // Onboarding handoff
   onboardingSpecialist     Boolean   @default(false)
   submittedHandoffs        OnboardingHandoff[] @relation("HandoffSubmitter")
@@ -4449,17 +4459,23 @@ model ProspectResearchResult {
   isDone Boolean  @default(false)
   doneAt DateTime?
 
+  // Conflict prevention — set when this result is promoted to a Prospect
+  claimedById String?
+  claimedAt   DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  list     ProspectResearchList @relation(fields: [listId],    references: [id], onDelete: Cascade)
-  prospect Prospect?            @relation("ResearchResultProspect", fields: [prospectId], references: [id], onDelete: SetNull)
+  list      ProspectResearchList @relation(fields: [listId],      references: [id], onDelete: Cascade)
+  prospect  Prospect?            @relation("ResearchResultProspect", fields: [prospectId], references: [id], onDelete: SetNull)
+  claimedBy SalesUser?           @relation("ResearchResultClaimedBy", fields: [claimedById], references: [id], onDelete: SetNull)
 
   @@unique([listId, normalizedDomain]) // per-list domain dedup; NULLs excluded by Postgres
   @@index([listId])
   @@index([companyName])
   @@index([prospectId])
   @@index([isDone])
+  @@index([claimedById])
 }
 
 // ── Persistent research job ───────────────────────────────────────────────────

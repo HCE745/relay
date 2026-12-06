@@ -22,13 +22,14 @@ export interface SyncResult {
   matched:  number   // messages matched to a CRM contact (demoCall)
   synced:   number   // messages newly saved to DB
   skipped:  number   // duplicates already in DB
+  bounces:  number   // NDR/hard-bounce messages detected and suppressed
   errors:   string[]
 }
 
 // ─── Main sync entry point ────────────────────────────────────────────────────
 
 export async function syncImapForConfig(imapConfigId: string): Promise<SyncResult> {
-  const result: SyncResult = { fetched: 0, matched: 0, synced: 0, skipped: 0, errors: [] }
+  const result: SyncResult = { fetched: 0, matched: 0, synced: 0, skipped: 0, bounces: 0, errors: [] }
   const t0 = Date.now()
   console.error(`[imap-sync] ═══ START syncImapForConfig(${imapConfigId}) ═══`)
 
@@ -341,6 +342,51 @@ async function processMessage(
       notes:        direction === "received" ? `Received from ${msg.from}` : `Sent to ${msg.to}`,
       occurredAt:   msg.sentAt,
     }).catch(err => console.error("[imap-sync] activity creation failed:", err))
+  }
+
+  // NDR / hard bounce detection: emails from mailer-daemon or postmaster indicate a bounce.
+  // Extract the original recipient and suppress them so sequences don't re-send.
+  if (direction === "received") {
+    const fromNorm = msg.from.toLowerCase()
+    const isNdr = fromNorm.startsWith("mailer-daemon@") || fromNorm.startsWith("postmaster@")
+    if (isNdr) {
+      // Try to find which outbound email bounced: look for an email we sent to any address
+      // in the bounce message subject or body. The simplest reliable approach is to find
+      // the most recent outbound email that was sent to the original address. Many NDR messages
+      // contain the original recipient in the body or subject.
+      const originalTo = (() => {
+        // Look in subject: "Delivery Status Notification - will@example.com"
+        const subjectMatch = msg.subject?.match(/(?:to|for|failed|rejected)[^<]*<([^>]+)>/i)
+        if (subjectMatch?.[1]) return subjectMatch[1].toLowerCase()
+        // Look in body text for email addresses that aren't the sender
+        const bodyMatches = (msg.bodyText ?? "").match(/[\w.+-]+@[\w-]+\.[\w.]+/g)
+        if (bodyMatches) {
+          const candidates = bodyMatches
+            .map(e => e.toLowerCase())
+            .filter(e => !e.endsWith(configEmail.split("@")[1] ?? "") && e !== fromNorm)
+          return candidates[0] ?? null
+        }
+        return null
+      })()
+
+      if (originalTo) {
+        // Add to suppression list; upsert to avoid duplicates
+        await prisma.unsubscribeRecord.upsert({
+          where:  { email: originalTo },
+          update: { reason: "BOUNCED", source: "BOUNCE", notes: `NDR from ${msg.from}: ${msg.subject}` },
+          create: { email: originalTo, reason: "BOUNCED", source: "BOUNCE", notes: `NDR from ${msg.from}: ${msg.subject}` },
+        }).catch(err => console.error("[imap-sync] NDR suppression failed:", err))
+
+        // Mark any existing CrmEmail for this address as bounced
+        await prisma.crmEmail.updateMany({
+          where:   { toAddress: originalTo, direction: "sent", bouncedAt: null },
+          data:    { bouncedAt: msg.sentAt, bounceType: "hard" },
+        }).catch(() => null)
+
+        console.log(`[imap-sync] NDR detected: suppressing ${originalTo} (bounce from ${msg.from})`)
+        result.bounces = (result.bounces ?? 0) + 1
+      }
+    }
   }
 
   // A/B test reply tracking: if this is a received email replying to an A/B test email, increment repliesReceived

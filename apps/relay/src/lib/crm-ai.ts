@@ -26,7 +26,7 @@ async function callClaude(prompt: string, maxTokens = 800): Promise<string | nul
         "content-type":       "application/json",
       },
       body: JSON.stringify({
-        model:      "claude-haiku-4-5-20251001",
+        model:      "claude-haiku-5-5",
         max_tokens: maxTokens,
         messages:   [{ role: "user", content: prompt }],
       }),
@@ -86,6 +86,8 @@ export async function generateFollowUpDraft(followUpId: string): Promise<DraftRe
 
   const { enrollment } = followUp
   const { demoCall, sequence } = enrollment
+  // demoCall is optional — enrollments may be directly linked to a Prospect instead
+  if (!demoCall) return null
   const step = sequence.steps.find(s => s.stepNumber === followUp.stepNumber)
 
   // Build email thread context (plain text only for the prompt)
@@ -209,10 +211,11 @@ export async function batchGenerateDueDrafts(): Promise<{ generated: number; fai
     if (fu.enrollment.status !== "active") { skipped++; continue }
 
     // Check if a reply was received since enrollment
-    const replyReceived = fu.enrollment.lastEmailId
+    const enrollmentContactEmail = fu.enrollment.demoCall?.contactEmail ?? fu.enrollment.contactEmail
+    const replyReceived = fu.enrollment.lastEmailId && enrollmentContactEmail
       ? await prisma.crmEmail.findFirst({
           where: {
-            contactEmail: fu.enrollment.demoCall.contactEmail,
+            contactEmail: enrollmentContactEmail,
             direction:    "received",
             sentAt:       { gte: fu.enrollment.enrolledAt },
           },

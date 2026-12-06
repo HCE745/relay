@@ -53,8 +53,10 @@ export async function PATCH(
   })
   if (!followUp) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
-  const enrollment = followUp.enrollment
-  const now        = new Date()
+  const enrollment    = followUp.enrollment
+  // demoCallId is now optional — resolve contact email from demoCall or contactEmail field
+  const contactEmail  = enrollment.demoCall?.contactEmail ?? enrollment.contactEmail ?? null
+  const now           = new Date()
 
   // Load CRM settings for scheduling
   const crmSettings = await prisma.crmSettings.findFirst() ?? { timezone: "America/New_York", sendingWindowStart: 9, sendingWindowEnd: 16 }
@@ -63,11 +65,12 @@ export async function PATCH(
     // Idempotency: don't double-send
     if (followUp.status === "sent") return NextResponse.json({ error: "Already sent" }, { status: 409 })
     if (enrollment.status !== "active") return NextResponse.json({ error: "Enrollment not active" }, { status: 409 })
+    if (!contactEmail) return NextResponse.json({ error: "No contact email on enrollment" }, { status: 400 })
 
     // Stop-condition pre-flight
     const replyCheck = await prisma.crmEmail.findFirst({
       where: {
-        contactEmail: enrollment.demoCall.contactEmail,
+        contactEmail,
         direction:    "received",
         sentAt:       { gte: enrollment.enrolledAt },
       },
@@ -92,7 +95,7 @@ export async function PATCH(
       : null
 
     const messageId  = `<${Date.now()}.${Math.random().toString(36).slice(2)}@getrelay.software>`
-    const toAddress  = enrollment.demoCall.contactEmail
+    const toAddress  = contactEmail!  // null check already performed above
     const fromName   = "Will @ Relay"
 
     if (imapCfg) {
@@ -118,7 +121,7 @@ export async function PATCH(
     // Save CrmEmail record
     const email = await prisma.crmEmail.create({
       data: {
-        demoCallId:   enrollment.demoCall.id,
+        demoCallId:   enrollment.demoCall?.id ?? null,
         contactEmail: toAddress,
         direction:    "sent",
         fromAddress:  imapCfg?.emailAddress ?? "will@getrelay.software",

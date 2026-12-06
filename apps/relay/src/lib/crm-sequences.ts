@@ -292,11 +292,14 @@ export async function getDefaultSequence(): Promise<(CrmSequence & { steps: CrmS
 }
 
 /**
- * Enroll a DemoCall in a sequence after an initial email is sent.
- * Creates the enrollment record and schedules the first follow-up.
+ * Enroll in a sequence after an initial email is sent.
+ * Supports both DemoCall-based enrollment (legacy) and direct Prospect enrollment.
+ * At least one of demoCallId or (prospectId + contactEmail) must be provided.
  */
 export async function enrollInSequence({
   demoCallId,
+  prospectId,
+  contactEmail,
   sequenceId,
   initialEmailId,
   mode,
@@ -304,7 +307,9 @@ export async function enrollInSequence({
   sendingWindowStart = 9,
   sendingWindowEnd   = 16,
 }: {
-  demoCallId:         string
+  demoCallId?:        string
+  prospectId?:        string
+  contactEmail?:      string
   sequenceId:         string
   initialEmailId:     string
   mode:               string
@@ -314,10 +319,16 @@ export async function enrollInSequence({
 }) {
   const { addBusinessDays } = await import("./business-days")
 
+  // Resolve the contact email for suppression check
+  let resolvedContactEmail = contactEmail?.toLowerCase() ?? null
+  if (!resolvedContactEmail && demoCallId) {
+    const demoCallRecord = await prisma.demoCall.findUnique({ where: { id: demoCallId }, select: { contactEmail: true } })
+    resolvedContactEmail = demoCallRecord?.contactEmail?.toLowerCase() ?? null
+  }
+
   // Check suppression list before enrolling
-  const demoCallRecord = await prisma.demoCall.findUnique({ where: { id: demoCallId }, select: { contactEmail: true } })
-  if (demoCallRecord?.contactEmail) {
-    const suppressed = await prisma.unsubscribeRecord.findUnique({ where: { email: demoCallRecord.contactEmail.toLowerCase() } })
+  if (resolvedContactEmail) {
+    const suppressed = await prisma.unsubscribeRecord.findUnique({ where: { email: resolvedContactEmail } })
     if (suppressed) return null
   }
 
@@ -327,11 +338,30 @@ export async function enrollInSequence({
   })
   if (!sequence || sequence.steps.length === 0) return null
 
-  // Cancel any existing active enrollment for this demoCall + sequence
-  await prisma.crmEmailSequenceEnrollment.updateMany({
-    where: { demoCallId, sequenceId, status: "active" },
-    data:  { status: "stopped", stopReason: "re-enrolled", stoppedAt: new Date() },
-  })
+  // Cancel any existing active enrollment for this entity + sequence
+  if (demoCallId) {
+    await prisma.crmEmailSequenceEnrollment.updateMany({
+      where: { demoCallId, sequenceId, status: "active" },
+      data:  { status: "stopped", stopReason: "re-enrolled", stoppedAt: new Date() },
+    })
+  }
+  if (prospectId) {
+    await prisma.crmEmailSequenceEnrollment.updateMany({
+      where: { prospectId, sequenceId, status: "active" },
+      data:  { status: "stopped", stopReason: "re-enrolled", stoppedAt: new Date() },
+    })
+  }
+
+  // Check for duplicate enrollment (same contact email, any active sequence)
+  if (resolvedContactEmail) {
+    const existing = await prisma.crmEmailSequenceEnrollment.findFirst({
+      where: {
+        contactEmail: { equals: resolvedContactEmail, mode: "insensitive" },
+        status: "active",
+      },
+    })
+    if (existing) return null
+  }
 
   const firstStep = sequence.steps[0]
   const now       = new Date()
@@ -339,7 +369,9 @@ export async function enrollInSequence({
 
   const enrollment = await prisma.crmEmailSequenceEnrollment.create({
     data: {
-      demoCallId,
+      ...(demoCallId ? { demoCallId } : {}),
+      ...(prospectId ? { prospectId } : {}),
+      contactEmail:   resolvedContactEmail ?? undefined,
       sequenceId,
       currentStep:    0,
       status:         "active",

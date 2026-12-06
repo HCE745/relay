@@ -22,14 +22,20 @@ export async function GET(req: NextRequest) {
   if (!info) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
   const { searchParams } = new URL(req.url)
-  const search = searchParams.get("search")
-  const status = searchParams.get("status")
-  const page = parseInt(searchParams.get("page") ?? "1", 10)
+  const search      = searchParams.get("search")
+  const status      = searchParams.get("status")
+  const repIdFilter = searchParams.get("assignedToId")  // manager-only filter by rep
+  const page  = parseInt(searchParams.get("page")  ?? "1",  10)
   const limit = Math.min(parseInt(searchParams.get("limit") ?? "50", 10), 200)
-  const skip = (page - 1) * limit
+  const skip  = (page - 1) * limit
 
-  const repFilter = info.isManager || info.isSuperAdmin
-    ? { NOT: { assignedTo: { isDemo: true } } }
+  const isManagerView = info.isManager || info.isSuperAdmin
+
+  // Managers can filter to a specific rep; reps always see only their own
+  const repFilter = isManagerView
+    ? (repIdFilter
+        ? { assignedToId: repIdFilter }
+        : { NOT: { assignedTo: { isDemo: true } } })
     : { assignedToId: info.salesUserId }
 
   const where = {

@@ -186,6 +186,8 @@ export async function POST(
   }
 
   const { id } = await params
+  const { searchParams } = new URL(_req.url)
+  const force = searchParams.get("force") === "true"
 
   const existing = await prisma.prospect.findUnique({ where: { id } })
   if (!existing) {
@@ -195,6 +197,16 @@ export async function POST(
   // Reps may only research their own assigned prospects
   if (salesInfo?.isRep && existing.assignedToId !== salesInfo.salesUserId) {
     return NextResponse.json({ error: "You can only research your own prospects" }, { status: 403 })
+  }
+
+  // Cache: skip the AI call if researched within 7 days (unless force=true).
+  // Research results are stored on the Prospect; re-running costs ~$0.04 per call.
+  if (!force && existing.dateResearched) {
+    const ageMs = Date.now() - new Date(existing.dateResearched).getTime()
+    const sevenDays = 7 * 24 * 60 * 60 * 1000
+    if (ageMs < sevenDays) {
+      return NextResponse.json({ prospect: existing, cached: true })
+    }
   }
 
   const research = await researchCompany(

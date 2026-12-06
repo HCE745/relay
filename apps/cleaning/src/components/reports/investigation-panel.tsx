@@ -36,8 +36,8 @@ type HistoryDto = { id: string; action: string; createdAt: string; oldValue: str
 function Badge({ meta }: { meta: { label: string; cls: string } }) {
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${meta.cls}`}>{meta.label}</span>
 }
-function fmt(iso: string) {
-  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+function fmt(iso: string, tz: string) {
+  return new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
 }
 
 export function InvestigationPanel({
@@ -46,12 +46,14 @@ export function InvestigationPanel({
   canInvestigate,
   reviewers,
   assignees,
+  tz,
 }: {
   report: ReportDto
   history: HistoryDto[]
   canInvestigate: boolean
   reviewers: Named[]
   assignees: Named[]
+  tz: string
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -87,7 +89,7 @@ export function InvestigationPanel({
         </div>
         {report.title ? <p className="mt-1 text-sm font-medium text-slate-700">{report.title}</p> : null}
         <dl className="mt-3 grid gap-x-6 gap-y-1 text-xs text-slate-500 sm:grid-cols-2">
-          <div>Filed by {report.reporterName ?? "unknown"} · {fmt(report.createdAt)}</div>
+          <div>Filed by {report.reporterName ?? "unknown"} · {fmt(report.createdAt, tz)}</div>
           <div>{report.subjectName ? <>About {report.subjectUserId ? <a className="text-brand hover:underline" href={`/team/${report.subjectUserId}`}>{report.subjectName}</a> : report.subjectName}</> : "No named subject"}</div>
           {report.reviewerName ? <div>Reviewer: {report.reviewerName}</div> : null}
           {report.jobId ? (
@@ -140,7 +142,7 @@ export function InvestigationPanel({
               <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{report.correctiveAction}</p>
               <p className="mt-0.5 text-xs text-slate-400">
                 {report.correctiveAssigneeName ? <>Assigned to {report.correctiveAssigneeName}</> : null}
-                {report.correctiveDueAt ? <> · due {fmt(report.correctiveDueAt)}</> : null}
+                {report.correctiveDueAt ? <> · due {fmt(report.correctiveDueAt, tz)}</> : null}
               </p>
             </div>
           ) : null}
@@ -231,7 +233,7 @@ export function InvestigationPanel({
           {history.map((h) => (
             <li key={h.id} className="flex items-center justify-between text-xs text-slate-500">
               <span>{h.action.replace("report.", "")}{h.newValue ? ` → ${h.newValue}` : ""}</span>
-              <span className="text-slate-400">{fmt(h.createdAt)}</span>
+              <span className="text-slate-400">{fmt(h.createdAt, tz)}</span>
             </li>
           ))}
           {history.length === 0 ? <li className="text-xs text-slate-400">No recorded actions yet.</li> : null}

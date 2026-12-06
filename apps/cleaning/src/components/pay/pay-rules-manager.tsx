@@ -89,7 +89,7 @@ export function PayRulesManager({ rules, employees, customers, sites, plans }: {
                   <td className="px-4 py-3 text-slate-600">{BASIS_LABEL[r.basis]?.split(" (")[0] ?? r.basis}</td>
                   <td className="px-4 py-3 text-slate-600">{bands(r)}</td>
                   <td className="px-4 py-3 text-slate-500">{r.basis === "HOURLY" ? "—" : r.splitMode === "SPLIT_ACROSS_CREW" ? "Split" : "Per person"}</td>
-                  <td className="px-4 py-3 text-slate-500">{new Date(r.effectiveFrom).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>
+                  <td className="px-4 py-3 text-slate-500">{new Date(r.effectiveFrom).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" })}</td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     <button onClick={() => startEdit(r)} className="mr-3 text-sm font-medium text-brand hover:underline">Edit</button>
                     <button onClick={() => remove(r.id)} className="text-sm font-medium text-red-600 hover:underline">Delete</button>

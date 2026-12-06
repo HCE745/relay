@@ -5,6 +5,7 @@ import { canAccessAdminRoute } from "@/lib/rbac"
 import { orgHasCapability } from "@/lib/page-guards"
 import { getReport, reportHistory } from "@/lib/data/employee-reports"
 import { listUsers } from "@/lib/data/users"
+import { getOrgTimezone } from "@/lib/data/org"
 import {
   canInvestigate,
   canBeReviewer,
@@ -35,9 +36,10 @@ export default async function EmployeeReportDetailPage({ params }: { params: Pro
   const ref = { reportedById: report.reportedById, aboutUserId: report.aboutUserId, confidentiality: report.confidentiality as Confidentiality }
   const mayInvestigate = canInvestigate(actor, ref).allowed
 
-  const [users, history] = await Promise.all([
+  const [users, history, tz] = await Promise.all([
     listUsers(orgId),
     reportHistory(orgId, actor, id).catch(() => []),
+    getOrgTimezone(orgId),
   ])
   const activeUsers = users.filter((u) => u.isActive && u.role !== "CLIENT")
   const reviewers = activeUsers
@@ -88,6 +90,7 @@ export default async function EmployeeReportDetailPage({ params }: { params: Pro
         canInvestigate={mayInvestigate}
         reviewers={reviewers}
         assignees={assignees}
+        tz={tz}
       />
     </div>
   )

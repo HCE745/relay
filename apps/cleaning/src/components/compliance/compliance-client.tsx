@@ -13,7 +13,10 @@ type Site = { id: string; name: string; requiredTypes: string[] }
 
 const STATE_TONE: Record<string, BadgeTone> = { ACTIVE: "success", EXPIRING: "warning", EXPIRED: "danger", REVOKED: "neutral" }
 const STATE_LABEL: Record<string, string> = { ACTIVE: "Active", EXPIRING: "Expiring", EXPIRED: "Expired", REVOKED: "Revoked" }
-const fmtD = (s: string | null) => (s ? new Date(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "-")
+// Date-only values (issue/expiry): format in UTC so the stored calendar date
+// renders identically on the server and in every client timezone (no day shift,
+// no hydration mismatch).
+const fmtD = (s: string | null) => (s ? new Date(s).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }) : "-")
 
 function AddCredential({ members }: { members: Member[] }) {
   const router = useRouter()

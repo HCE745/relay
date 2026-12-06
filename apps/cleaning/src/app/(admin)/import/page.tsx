@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session"
 import { canManageAccounts } from "@/lib/rbac"
 import { orgHasCapability } from "@/lib/page-guards"
 import { listImportBatches } from "@/lib/data/imports"
+import { getOrgTimezone } from "@/lib/data/org"
 import { PageHeader, UpgradeNotice } from "@/components/ui/placeholder"
 import { FileTextIcon } from "@/components/ui/icons"
 import { ImportClient } from "@/components/import/import-client"
@@ -20,6 +21,7 @@ export default async function ImportPage() {
   }
   const batches = await listImportBatches(orgId)
   const latestId = batches.find((b) => !b.rolledBackAt)?.id ?? null
+  const tz = await getOrgTimezone(orgId)
 
   return (
     <div>
@@ -27,6 +29,7 @@ export default async function ImportPage() {
       <ImportClient
         batches={batches.map((b) => ({ id: b.id, filename: b.filename, customersCreated: b.customersCreated, sitesCreated: b.sitesCreated, contactsCreated: b.contactsCreated, createdAt: b.createdAt.toISOString(), rolledBackAt: b.rolledBackAt?.toISOString() ?? null }))}
         latestId={latestId}
+        tz={tz}
       />
     </div>
   )

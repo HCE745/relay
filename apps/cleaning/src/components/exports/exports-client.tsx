@@ -11,7 +11,7 @@ const TYPE_LABEL: Record<string, string> = {
   GUSTO_HOURS: "Gusto: Hours", ADP_HOURS: "ADP: Hours",
   PAYROLL_EARNINGS: "Payroll: Hours + commission",
 }
-const fmtDT = (s: string) => new Date(s).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })
+const fmtDT = (s: string, tz: string) => new Date(s).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })
 
 function DownloadButton({ kind, label, from, to, periodic }: { kind: string; label: string; from: string; to: string; periodic: boolean }) {
   const qs = new URLSearchParams({ kind })
@@ -24,7 +24,7 @@ function DownloadButton({ kind, label, from, to, periodic }: { kind: string; lab
   )
 }
 
-export function ExportsClient({ history, showPayrollEarnings = false }: { history: Row[]; showPayrollEarnings?: boolean }) {
+export function ExportsClient({ history, tz, showPayrollEarnings = false }: { history: Row[]; tz: string; showPayrollEarnings?: boolean }) {
   const now = new Date()
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10)
   const today = now.toISOString().slice(0, 10)
@@ -77,7 +77,7 @@ export function ExportsClient({ history, showPayrollEarnings = false }: { histor
                 {history.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3 font-medium text-slate-900">{TYPE_LABEL[r.type] ?? r.type}</td>
-                    <td className="px-4 py-3 text-slate-500">{fmtDT(r.createdAt)}</td>
+                    <td className="px-4 py-3 text-slate-500">{fmtDT(r.createdAt, tz)}</td>
                     <td className="px-4 py-3 text-slate-600">{r.createdByName ?? "-"}</td>
                     <td className="px-4 py-3 text-right tabular-nums text-slate-600">{r.rowCount}</td>
                   </tr>

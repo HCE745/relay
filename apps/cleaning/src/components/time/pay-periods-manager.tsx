@@ -10,7 +10,9 @@ export type PayPeriodRow = {
   lockedByName: string | null; lockedAt: string | null; exportCount: number
 }
 
-const fmt = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+// Pay-period boundaries are date-only: format in UTC so the stored date renders
+// identically server/client (no timezone day-shift → no hydration mismatch).
+const fmt = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" })
 
 export function PayPeriodsManager({ periods, canUnlock }: { periods: PayPeriodRow[]; canUnlock: boolean }) {
   const router = useRouter()

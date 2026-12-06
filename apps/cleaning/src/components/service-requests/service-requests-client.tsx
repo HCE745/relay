@@ -9,7 +9,7 @@ import { apiSend } from "@/lib/client"
 type Req = { id: string; type: string; status: string; requestedDate: string | null; requestedTime: string | null; note: string | null; customer: string; customerId: string; jobId: string; jobTitle: string; siteName: string; scheduledStart: string }
 const TONE: Record<string, BadgeTone> = { PENDING: "warning", APPROVED: "success", DECLINED: "neutral" }
 
-export function ServiceRequestsClient({ requests }: { requests: Req[] }) {
+export function ServiceRequestsClient({ requests, tz }: { requests: Req[]; tz: string }) {
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
   async function review(id: string, approve: boolean) {
@@ -24,7 +24,7 @@ export function ServiceRequestsClient({ requests }: { requests: Req[] }) {
     <li className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
       <div className="min-w-0">
         <div className="font-medium text-slate-800"><Link href={`/customers/${r.customerId}`} className="hover:text-brand">{r.customer}</Link>: {r.type === "CANCEL" ? "Cancel" : "Reschedule"}</div>
-        <div className="text-slate-500"><Link href={`/jobs/${r.jobId}`} className="hover:text-brand">{r.jobTitle}</Link> · {r.siteName} · currently {new Date(r.scheduledStart).toLocaleString()}</div>
+        <div className="text-slate-500"><Link href={`/jobs/${r.jobId}`} className="hover:text-brand">{r.jobTitle}</Link> · {r.siteName} · currently {new Date(r.scheduledStart).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</div>
         {r.type === "RESCHEDULE" && r.requestedDate ? <div className="text-xs text-brand">Requested: {r.requestedDate} {r.requestedTime ?? ""}</div> : null}
         {r.note ? <div className="text-xs text-slate-400">“{r.note}”</div> : null}
       </div>

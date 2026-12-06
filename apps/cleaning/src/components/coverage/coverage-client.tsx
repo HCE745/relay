@@ -20,10 +20,10 @@ type Candidate = {
   missingCredentials: { type: string; reason: "missing" | "expired" }[]
 }
 
-const fmtDT = (s: string) => new Date(s).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
-const fmtD = (s: string) => new Date(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+const fmtDT = (s: string, tz: string) => new Date(s).toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+const fmtD = (s: string, tz: string) => new Date(s).toLocaleDateString("en-US", { timeZone: tz, month: "short", day: "numeric", year: "numeric" })
 
-function CoverageRow({ shift }: { shift: Shift }) {
+function CoverageRow({ shift, tz }: { shift: Shift; tz: string }) {
   const router = useRouter()
   const [candidates, setCandidates] = useState<Candidate[] | null>(null)
   const [loading, setLoading] = useState(false)
@@ -53,7 +53,7 @@ function CoverageRow({ shift }: { shift: Shift }) {
         <div className="min-w-0">
           <Link href={`/jobs/${shift.jobId}`} className="font-semibold text-slate-900 hover:text-brand">{shift.title}</Link>
           <div className="text-sm text-slate-500">{shift.customerName} · {shift.siteName}</div>
-          <div className="mt-1 text-sm text-slate-600">{fmtDT(shift.scheduledStart)}</div>
+          <div className="mt-1 text-sm text-slate-600">{fmtDT(shift.scheduledStart, tz)}</div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {shift.unavailable.map((u) => (
               <StatusBadge key={u.userId} tone="danger">{u.name} unavailable</StatusBadge>
@@ -95,7 +95,7 @@ function CoverageRow({ shift }: { shift: Shift }) {
   )
 }
 
-function TimeOffReview({ pending }: { pending: Pending[] }) {
+function TimeOffReview({ pending, tz }: { pending: Pending[]; tz: string }) {
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
   async function review(id: string, action: "approve" | "deny") {
@@ -111,7 +111,7 @@ function TimeOffReview({ pending }: { pending: Pending[] }) {
         <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
           <div className="text-sm">
             <span className="font-medium text-slate-800">{p.userName}</span>
-            <span className="ml-2 text-slate-600">{fmtD(p.startDate)} to {fmtD(p.endDate)}</span>
+            <span className="ml-2 text-slate-600">{fmtD(p.startDate, tz)} to {fmtD(p.endDate, tz)}</span>
             {p.reason ? <div className="text-xs text-slate-500">{p.reason}</div> : null}
           </div>
           <div className="flex gap-2">
@@ -124,7 +124,7 @@ function TimeOffReview({ pending }: { pending: Pending[] }) {
   )
 }
 
-function AvailabilityManager({ members, blocks }: { members: Member[]; blocks: Block[] }) {
+function AvailabilityManager({ members, blocks, tz }: { members: Member[]; blocks: Block[]; tz: string }) {
   const router = useRouter()
   const [userId, setUserId] = useState(members[0]?.id ?? "")
   const [startDate, setStartDate] = useState("")
@@ -160,7 +160,7 @@ function AvailabilityManager({ members, blocks }: { members: Member[]; blocks: B
         <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
           {blocks.map((b) => (
             <li key={b.id} className="flex items-center justify-between px-3 py-2 text-sm">
-              <span><span className="font-medium text-slate-800">{b.userName}</span> <span className="text-slate-600">{fmtD(b.startDate)} to {fmtD(b.endDate)}</span>{b.reason ? <span className="text-slate-400"> · {b.reason}</span> : null}{b.source === "TIME_OFF" ? <StatusBadge tone="info" className="ml-2">time off</StatusBadge> : null}</span>
+              <span><span className="font-medium text-slate-800">{b.userName}</span> <span className="text-slate-600">{fmtD(b.startDate, tz)} to {fmtD(b.endDate, tz)}</span>{b.reason ? <span className="text-slate-400"> · {b.reason}</span> : null}{b.source === "TIME_OFF" ? <StatusBadge tone="info" className="ml-2">time off</StatusBadge> : null}</span>
               <button onClick={() => remove(b.id)} className="text-slate-400 hover:text-red-600" aria-label="Remove">✕</button>
             </li>
           ))}
@@ -170,7 +170,7 @@ function AvailabilityManager({ members, blocks }: { members: Member[]; blocks: B
   )
 }
 
-export function CoverageClient({ shifts, pending, members, blocks }: { shifts: Shift[]; pending: Pending[]; members: Member[]; blocks: Block[] }) {
+export function CoverageClient({ shifts, pending, members, blocks, tz }: { shifts: Shift[]; pending: Pending[]; members: Member[]; blocks: Block[]; tz: string }) {
   return (
     <div className="space-y-8">
       <section>
@@ -178,16 +178,16 @@ export function CoverageClient({ shifts, pending, members, blocks }: { shifts: S
         {shifts.length === 0 ? (
           <Card className="p-6 text-center text-sm text-slate-500">All upcoming shifts are covered.</Card>
         ) : (
-          <div className="space-y-3">{shifts.map((s) => <CoverageRow key={s.jobId} shift={s} />)}</div>
+          <div className="space-y-3">{shifts.map((s) => <CoverageRow key={s.jobId} shift={s} tz={tz} />)}</div>
         )}
       </section>
       <section>
         <h2 className="mb-3 text-sm font-semibold text-slate-700">Pending time-off requests</h2>
-        <TimeOffReview pending={pending} />
+        <TimeOffReview pending={pending} tz={tz} />
       </section>
       <section>
         <h2 className="mb-3 text-sm font-semibold text-slate-700">Mark a cleaner unavailable</h2>
-        <Card className="p-5"><AvailabilityManager members={members} blocks={blocks} /></Card>
+        <Card className="p-5"><AvailabilityManager members={members} blocks={blocks} tz={tz} /></Card>
       </section>
     </div>
   )

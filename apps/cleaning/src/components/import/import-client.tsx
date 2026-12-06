@@ -11,7 +11,7 @@ type Preview = { headerError: string | null; errorCount: number; rows: PreviewRo
 
 const TONE: Record<string, BadgeTone> = { create: "success", duplicate: "warning", error: "danger" }
 
-export function ImportClient({ batches, latestId }: { batches: Batch[]; latestId: string | null }) {
+export function ImportClient({ batches, latestId, tz }: { batches: Batch[]; latestId: string | null; tz: string }) {
   const router = useRouter()
   const [csv, setCsv] = useState("")
   const [filename, setFilename] = useState<string | undefined>(undefined)
@@ -114,7 +114,7 @@ export function ImportClient({ batches, latestId }: { batches: Batch[]; latestId
                 <div>
                   <span className="font-medium text-slate-800">{b.filename ?? "Import"}</span>
                   <span className="ml-2 text-slate-500">{b.customersCreated} customers · {b.sitesCreated} sites · {b.contactsCreated} contacts</span>
-                  <span className="ml-2 text-xs text-slate-400">{new Date(b.createdAt).toLocaleString()}</span>
+                  <span className="ml-2 text-xs text-slate-400">{new Date(b.createdAt).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}</span>
                 </div>
                 {b.rolledBackAt ? <StatusBadge tone="neutral">Rolled back</StatusBadge> : b.id === latestId ? <Button size="sm" variant="ghost" onClick={() => rollback(b.id)} disabled={busy}>Roll back</Button> : null}
               </li>

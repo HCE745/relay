@@ -117,7 +117,11 @@ const ROLE_ROUTE_ACCESS: Record<Role, string[] | "*"> = {
   OWNER: "*",
   ADMIN: "*",
   MANAGER: ["dashboard", "my-team", "schedule", "jobs", "customers", "locations", "team", "time", "pay-periods", "differentials", "coverage", "skills", "kiosks", "compliance", "access", "inspections", "issues", "employee-reports", "service-requests", "satisfaction", "service-areas", "quotes", "leads", "estimates", "contracts", "work-orders", "performance", "hiring", "onboarding", "invoices", "payments", "ar-aging", "tax", "collections", "profitability", "supply-spend", "indirect-costs", "labor-budgets", "exports", "import", "assets", "supplies"],
-  SUPERVISOR: ["dashboard", "my-team", "schedule", "jobs", "time", "inspections", "issues", "employee-reports", "service-requests"],
+  // NOTE: service-requests is intentionally NOT here — approving customer
+  // reschedule/cancel requests is an account-management action (the page and the
+  // review API both require manager+), so surfacing it to supervisors produced a
+  // dead nav link that redirected to the dashboard.
+  SUPERVISOR: ["dashboard", "my-team", "schedule", "jobs", "time", "inspections", "issues", "employee-reports"],
   CLEANER: [], // cleaners have no admin routes; they use the field app
   CLIENT: [], // portal users have NO admin routes; they live under /portal
 }

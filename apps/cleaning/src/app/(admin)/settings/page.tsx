@@ -97,6 +97,14 @@ export default async function SettingsPage() {
         </Card>
       ) : null}
 
+      {isOrgAdmin ? (
+        <Card className="p-6">
+          <h2 className="mb-1 text-sm font-semibold text-slate-700">Customer payments</h2>
+          <p className="mb-3 text-sm text-slate-500">Accept online card &amp; bank payments from <em>your</em> customers on their invoices. Payouts go to your own connected Stripe account.</p>
+          <Link href="/settings/payments" className="text-sm font-medium text-brand hover:underline">Set up customer payments →</Link>
+        </Card>
+      ) : null}
+
       {canSetup && setup ? (
         <Card className="p-6">
           <h2 className="mb-1 text-sm font-semibold text-slate-700">Setup guide</h2>

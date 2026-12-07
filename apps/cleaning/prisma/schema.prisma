@@ -487,6 +487,18 @@ model Organization {
   // guard against duplicate subscriptions.
   stripeCustomerId                   String?   @unique
   stripeSubscriptionId               String?   @unique
+  // ── Customer invoice payments via Stripe Connect (Phase 51) ──────────────
+  // The cleaning company's OWN connected Stripe account, so ITS customers' invoice
+  // payments settle to IT — never to CleanWare's platform/SaaS account. Entirely
+  // separate from the SaaS subscription ids above. All nullable/safe-default, so
+  // existing orgs are untouched and onboarding is strictly opt-in. Eligibility to
+  // accept payments is `stripeConnectChargesEnabled` (mirrored from Stripe via the
+  // connected-account webhook); `stripeConnectDetailsSubmitted` distinguishes an
+  // incomplete onboarding from a fully verified account.
+  stripeConnectAccountId             String?   @unique
+  stripeConnectChargesEnabled        Boolean   @default(false)
+  stripeConnectDetailsSubmitted      Boolean   @default(false)
+  stripeConnectOnboardedAt           DateTime?
   billingInterval                    String? // "monthly" | "annual" (null until subscribed)
   purchasedSeats                     Int       @default(0) // extra seats beyond the plan's included count
   currentPeriodEnd                   DateTime? // paid-through date, from Stripe

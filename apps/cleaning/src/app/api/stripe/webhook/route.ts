@@ -11,8 +11,21 @@ export async function POST(request: Request) {
   if (!verifyStripeSignature(raw, sig)) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 })
   }
-  let event: { id: string; type: string; data?: { object?: Record<string, unknown> } }
+  let event: { id: string; type: string; account?: string; data?: { object?: Record<string, unknown> } }
   try { event = JSON.parse(raw) } catch { return NextResponse.json({ error: "Bad payload" }, { status: 400 }) }
+
+  // Connect: a connected account's capabilities/verification changed. Mirror the
+  // live state (charges_enabled, details_submitted) onto the org. Delivered on
+  // the platform webhook with `account` = the connected acct id.
+  if (event.type === "account.updated") {
+    const acct = event.data?.object ?? {}
+    const accountId = typeof acct.id === "string" ? acct.id : event.account
+    if (accountId) {
+      const { syncConnectByAccountId } = await import("@/lib/data/connect")
+      await syncConnectByAccountId(accountId)
+    }
+    return NextResponse.json({ received: true })
+  }
 
   if (event.type === "checkout.session.completed") {
     const s = event.data?.object ?? {}

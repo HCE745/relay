@@ -54,10 +54,18 @@ export async function createCheckoutForToken(token: string, baseUrl: string): Pr
   if (!payable!.payable) throw new ConflictError("This invoice is not payable online")
   const amountCents = Math.round(Number(payable!.balance) * 100)
   if (amountCents <= 0) throw new ConflictError("Nothing is due on this invoice")
+  // Route to the cleaning company's OWN connected account — never CleanWare's.
+  // Refuse if the company hasn't completed Connect onboarding (eligibility).
+  const { getConnectForCheckout } = await import("./connect")
+  const connect = await getConnectForCheckout(payable!.organizationId)
+  if (!connect || !connect.chargesEnabled) {
+    throw new ConflictError("This business isn't set up to accept online payments yet.")
+  }
   const session = await createCheckoutSession({
     amountCents, currency: payable!.currency, invoiceId: payable!.invoiceId, orgId: payable!.organizationId,
     invoiceNumber: payable!.invoiceNumber, customerEmail: payable!.customerEmail ?? undefined,
     successUrl: `${baseUrl}/pay/${token}?paid=1`, cancelUrl: `${baseUrl}/pay/${token}`,
+    connectedAccountId: connect.accountId,
   })
   return { url: session.url }
 }

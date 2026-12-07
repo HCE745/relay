@@ -16,6 +16,7 @@ import { InvoiceActions } from "@/components/billing/invoice-actions"
 import { PrintButton } from "@/components/billing/print-button"
 import { SharePayLink } from "@/components/pay/share-pay-link"
 import { isStripeConfigured } from "@/lib/stripe"
+import { getConnectForCheckout } from "@/lib/data/connect"
 import { BRAND } from "@/lib/brand"
 
 export const dynamic = "force-dynamic"
@@ -37,15 +38,18 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   }
 
   const { id } = await params
-  const [invoice, org, canPayOnline, collectionActivity] = await Promise.all([
+  const [invoice, org, canPayOnline, collectionActivity, connect] = await Promise.all([
     getInvoice(session.organizationId, id),
     getOrgSettings(session.organizationId),
     orgHasCapability(session.organizationId, "billing.onlinePayments"),
     listInvoiceCollectionActivity(session.organizationId, id),
+    getConnectForCheckout(session.organizationId),
   ])
   if (!invoice) notFound()
   const outstanding = ["SENT", "PARTIALLY_PAID"].includes(invoice.status)
-  const showPayLink = canPayOnline && isStripeConfigured() && ["SENT", "PARTIALLY_PAID"].includes(invoice.status)
+  // Online pay is offered only once the org can actually receive the money:
+  // Stripe is configured on the platform AND the org's connected account is live.
+  const showPayLink = canPayOnline && isStripeConfigured() && !!connect?.chargesEnabled && ["SENT", "PARTIALLY_PAID"].includes(invoice.status)
 
   const cur = invoice.currency
   const paid = invoice.payments.reduce((acc, p) => acc + Number(p.amount.toFixed(2)), 0)

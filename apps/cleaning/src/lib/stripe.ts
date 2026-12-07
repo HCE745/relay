@@ -21,6 +21,10 @@ export type CheckoutInput = {
   successUrl: string
   cancelUrl: string
   customerEmail?: string
+  // The cleaning company's Stripe Connect account. When set, the charge is
+  // created DIRECTLY on that account (Stripe-Account header), so the money settles
+  // to the cleaning company, not CleanWare. No application fee is taken.
+  connectedAccountId?: string
 }
 
 /** Create a Stripe Checkout Session (card + US bank ACH). Returns the hosted URL. */
@@ -44,9 +48,15 @@ export async function createCheckoutSession(input: CheckoutInput): Promise<{ id:
   // Carry metadata onto the PaymentIntent too, for reconciliation.
   form.set("payment_intent_data[metadata][invoiceId]", input.invoiceId)
 
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${key}`,
+    "content-type": "application/x-www-form-urlencoded",
+  }
+  // Direct charge on the connected account — funds settle to the cleaning company.
+  if (input.connectedAccountId) headers["stripe-account"] = input.connectedAccountId
   const res = await fetch("https://api.stripe.com/v1/checkout/sessions", {
     method: "POST",
-    headers: { authorization: `Bearer ${key}`, "content-type": "application/x-www-form-urlencoded" },
+    headers,
     body: form.toString(),
   })
   const data = (await res.json().catch(() => null)) as { id?: string; url?: string; error?: { message?: string } } | null

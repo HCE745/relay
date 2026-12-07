@@ -20,6 +20,13 @@
     "db:studio": "prisma studio"
   },
   "dependencies": {
+    "@capacitor/app": "8.1.0",
+    "@capacitor/camera": "8.2.0",
+    "@capacitor/core": "8.4.1",
+    "@capacitor/haptics": "8.0.2",
+    "@capacitor/network": "8.0.1",
+    "@capacitor/push-notifications": "8.1.1",
+    "@capacitor/status-bar": "8.0.2",
     "@hce/auth": "workspace:*",
     "@hce/ui": "workspace:*",
     "@prisma/adapter-pg": "7.8.0",
@@ -40,6 +47,8 @@
     "zod": "3.24.1"
   },
   "devDependencies": {
+    "@capacitor/android": "8.4.1",
+    "@capacitor/cli": "8.4.1",
     "@playwright/test": "1.61.1",
     "@tailwindcss/postcss": "4.3.1",
     "@types/bcryptjs": "2.4.6",

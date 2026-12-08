@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma"
 import { sendEmail, paymentConfirmationEmail, paymentFailedEmail } from "@/lib/email"
 import { setLifecycle } from "@/lib/crm-lifecycle"
 import { setWorkforceCommsPlanFlags } from "@/lib/workforce-comms"
+import { provisionOrgEntitlements } from "@/lib/entitlement-provisioning"
+import { STATION_CONFIG, type StationPlanKey } from "@/lib/pricing"
 import * as Sentry from "@sentry/nextjs"
 import type Stripe from "stripe"
 import { logActivationEvent } from "@/lib/analytics"
@@ -129,6 +131,13 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
   if (org) {
     await setLifecycle(orgId, "Converted", "Stripe", org.lifecycleStatus)
     await setWorkforceCommsPlanFlags(orgId, org.plan)
+
+    // Determine whether the Risk Intelligence add-on was purchased (Essentials only)
+    const riskAddonPriceId = process.env.STRIPE_PRICE_RISK_INTELLIGENCE_ADDON
+    const hasRiskAddon = riskAddonPriceId
+      ? !!(session.metadata?.riskIntelligenceAddon === "true")
+      : false
+    await provisionOrgEntitlements(orgId, org.plan, { riskIntelligenceAddon: hasRiskAddon })
   }
 
   // Auto-mark linked Prospect as "customer" so the CRM Companies page reflects conversion
@@ -292,6 +301,46 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
         where: { id: org.id },
         data:  { subscriptionStatus: newStatus, locationLimit: newLocationLimit },
       })
+      return
+    }
+  }
+
+  // For Standard plans: sync stationLimit from additional_station line items,
+  // and sync risk_intelligence_addon_enabled from the addon line item.
+  if (!isWeSubscription) {
+    const additionalStationPriceId = process.env.STRIPE_PRICE_ADDITIONAL_STATION
+    const riskAddonPriceId         = process.env.STRIPE_PRICE_RISK_INTELLIGENCE_ADDON
+
+    const org = await prisma.organization.findFirst({
+      where:  { stripeCustomerId: customerId },
+      select: { id: true, plan: true },
+    })
+
+    if (org) {
+      const stationItem = additionalStationPriceId
+        ? subscription.items.data.find(item => (item.price as Stripe.Price).id === additionalStationPriceId)
+        : null
+      const additionalStations = stationItem?.quantity ?? 0
+      const stationCfg = STATION_CONFIG[org.plan as StationPlanKey]
+      const includedStations = stationCfg?.includedStations ?? 0
+      const newStationLimit = includedStations + additionalStations
+
+      const riskAddonItem = riskAddonPriceId
+        ? subscription.items.data.find(item => (item.price as Stripe.Price).id === riskAddonPriceId)
+        : null
+      const hasRiskAddon = !!riskAddonItem
+
+      const data: Record<string, unknown> = {
+        subscriptionStatus:              newStatus,
+        stationLimit:                    newStationLimit,
+        risk_intelligence_addon_enabled: hasRiskAddon,
+      }
+      // For Essentials: sync risk_intelligence_enabled from the addon flag
+      if (org.plan === "essentials") {
+        data.risk_intelligence_enabled = hasRiskAddon
+      }
+
+      await prisma.organization.update({ where: { id: org.id }, data })
       return
     }
   }

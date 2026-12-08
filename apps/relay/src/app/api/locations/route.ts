@@ -30,6 +30,28 @@ export async function POST(request: NextRequest) {
   const { name, address, city, state, country, parentId, safetyContactId } = body
   if (!name) return NextResponse.json({ error: "Name required" }, { status: 400 })
 
+  // ── Standard plans: enforce locationLimit ─────────────────────────────────
+  if (!isWashEssentials(session.productLine)) {
+    const orgLimits = await prisma.organization.findUnique({
+      where:  { id: session.organizationId },
+      select: { locationLimit: true, plan: true },
+    })
+    if (orgLimits?.locationLimit != null) {
+      const currentCount = await prisma.location.count({
+        where: { organizationId: session.organizationId },
+      })
+      if (currentCount >= orgLimits.locationLimit) {
+        return NextResponse.json(
+          {
+            error:           `You have reached your plan's location limit (${orgLimits.locationLimit} location${orgLimits.locationLimit !== 1 ? "s" : ""}). Contact support or upgrade your plan to add more.`,
+            upgradeRequired: true,
+          },
+          { status: 403 },
+        )
+      }
+    }
+  }
+
   // ── Wash Essentials: location cap + real-time billing sync ────────────────
   if (isWashEssentials(session.productLine)) {
     const currentCount = await prisma.location.count({

@@ -62,6 +62,9 @@ model Organization {
   priceLockedUntil     DateTime?                      // null = no lock
   intelligenceModules  String[]                       // e.g. ["ai_suggestions", "sop_management"]
   pendingOfferToken    String?                        // offer token captured at registration, consumed at checkout
+  stationLimit                  Int?       // licensed shared-station kiosks; null = plan default
+  stationWorkforceLimit         Int?       // workforce cap for station-based orgs
+  risk_intelligence_addon_enabled Boolean  @default(false) // Essentials: purchased Risk Intelligence add-on
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getSession, createSession } from "@/lib/session"
 import { prisma } from "@/lib/prisma"
 import { stripe } from "@/lib/stripe"
-import { calculatePrice, type PlanKey, type ModuleId } from "@/lib/pricing"
+import { calculatePrice, type PlanKey, type ModuleId, STATION_CONFIG, type StationPlanKey } from "@/lib/pricing"
 import { buildLineItems } from "@/lib/stripe-prices"
 import * as Sentry from "@sentry/nextjs"
 
@@ -17,13 +17,15 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json() as {
-    plan:               PlanKey
-    locationCount:      number
+    plan:                 PlanKey
+    locationCount:        number
     // Employee-count and module fields are not used by Wash Essentials but are
     // required for standard Relay plans — default to zero/empty when omitted.
-    employeeCount?:     number
-    selectedModuleIds?: ModuleId[]
-    intelligenceSuite?: boolean
+    employeeCount?:       number
+    selectedModuleIds?:   ModuleId[]
+    intelligenceSuite?:   boolean
+    additionalStations?:  number   // extra kiosk stations beyond plan-included count
+    riskIntelligenceAddon?: boolean // Essentials-only Risk Intelligence add-on
   }
 
   const employeeCount     = body.employeeCount     ?? 0
@@ -32,6 +34,16 @@ export async function POST(req: NextRequest) {
   const intelligenceSuite = body.plan === "professional_plus"
     ? true
     : (body.intelligenceSuite ?? false)
+  // Clamp additionalStations to plan maximums; Essentials/Pro/PP only
+  const stationCfg = STATION_CONFIG[body.plan as StationPlanKey]
+  const rawAdditionalStations = body.additionalStations ?? 0
+  const maxAdditional = stationCfg
+    ? (stationCfg.maxStations !== null ? stationCfg.maxStations - stationCfg.includedStations : rawAdditionalStations)
+    : 0
+  const additionalStations = Math.max(0, Math.min(rawAdditionalStations, maxAdditional))
+  const newStationLimit = stationCfg ? stationCfg.includedStations + additionalStations : 0
+  // Risk Intelligence add-on: Essentials only (Pro/PP have it included)
+  const riskIntelligenceAddon = body.plan === "essentials" ? (body.riskIntelligenceAddon ?? false) : false
 
   const org = await prisma.organization.findUnique({
     where: { id: session.organizationId },
@@ -186,11 +198,13 @@ export async function POST(req: NextRequest) {
           quantity: 1,
         }]
       : buildLineItems({
-          plan:              body.plan,
+          plan:                 body.plan,
           employeeCount,
-          locationCount:     body.locationCount,
+          locationCount:        body.locationCount,
           selectedModuleIds,
           intelligenceSuite,
+          additionalStations,
+          riskIntelligenceAddon,
         })
 
     const isWashEssentials = body.plan === "wash_essentials"
@@ -210,6 +224,7 @@ export async function POST(req: NextRequest) {
           industry:      "CAR_WASH",
           locationCount: String(body.locationCount),
         } : {}),
+        ...(riskIntelligenceAddon ? { riskIntelligenceAddon: "true" } : {}),
       },
       // Subscription-level metadata for customer.subscription.updated webhook
       ...(isWashEssentials ? {
@@ -227,31 +242,35 @@ export async function POST(req: NextRequest) {
 
     // Persist pricing intent + productLine to DB
     const pricing = calculatePrice({
-      plan:              body.plan,
+      plan:                body.plan,
       employeeCount,
-      locationCount:     body.locationCount,
+      locationCount:       body.locationCount,
       selectedModuleIds,
       intelligenceSuite,
-      discountPercent:   org.discountPercent ?? undefined,
+      discountPercent:     org.discountPercent ?? undefined,
+      additionalStations,
+      riskIntelligenceAddon,
     })
 
     await prisma.organization.update({
       where: { id: org.id },
       data: {
-        plan:                       body.plan,
-        productLine:                newProductLine,
-        employeeLimit:              employeeCount,
-        locationLimit:              body.locationCount,
-        intelligenceModules:        intelligenceSuite
+        plan:                            body.plan,
+        productLine:                     newProductLine,
+        employeeLimit:                   employeeCount,
+        locationLimit:                   body.locationCount,
+        stationLimit:                    newStationLimit > 0 ? newStationLimit : undefined,
+        risk_intelligence_addon_enabled: riskIntelligenceAddon,
+        intelligenceModules:             intelligenceSuite
           ? ["issue_intelligence", "sop_intelligence", "asset_intelligence", "benchmark_intelligence", "purchase_intelligence"]
           : selectedModuleIds,
-        intelligenceSuiteEnabled:   intelligenceSuite,
-        monthlyBasePrice:           pricing.basePrice,
-        monthlyScalingCost:         pricing.employeeScaling + pricing.locationScaling,
-        monthlyModulesCost:         pricing.moduleCost,
-        monthlyTotalBeforeDiscount: pricing.totalBeforeDiscount,
-        monthlyTotalAfterDiscount:  pricing.totalAfterDiscount,
-        checkoutIntentStatus:       "pending",
+        intelligenceSuiteEnabled:        intelligenceSuite,
+        monthlyBasePrice:                pricing.basePrice,
+        monthlyScalingCost:              pricing.employeeScaling + pricing.locationScaling + pricing.stationCost,
+        monthlyModulesCost:              pricing.moduleCost,
+        monthlyTotalBeforeDiscount:      pricing.totalBeforeDiscount,
+        monthlyTotalAfterDiscount:       pricing.totalAfterDiscount,
+        checkoutIntentStatus:            "pending",
       },
     })
 

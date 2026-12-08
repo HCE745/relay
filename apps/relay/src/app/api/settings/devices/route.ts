@@ -75,6 +75,26 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "deviceName is required" }, { status: 400 })
   }
 
+  // Enforce station license limit
+  const org = await prisma.organization.findUnique({
+    where:  { id: session.organizationId },
+    select: { stationLimit: true },
+  })
+  if (org?.stationLimit != null) {
+    const activeCount = await prisma.registeredDevice.count({
+      where: { organizationId: session.organizationId, isActive: true, revokedAt: null },
+    })
+    if (activeCount >= org.stationLimit) {
+      return NextResponse.json(
+        {
+          error: `Your plan allows up to ${org.stationLimit} registered station${org.stationLimit !== 1 ? "s" : ""}. Revoke an existing station or upgrade your plan to add more.`,
+          limitReached: true,
+        },
+        { status: 403 },
+      )
+    }
+  }
+
   const loginMode = body.loginMode === "QUICK_ACCESS" ? "QUICK_ACCESS" : "STANDARD"
   const permitted = Array.isArray(body.permittedMethods) ? body.permittedMethods : []
 

@@ -5,6 +5,7 @@ import { stripe } from "@/lib/stripe"
 import { buildLineItems, getPriceId } from "@/lib/stripe-prices"
 import { logSAAction } from "@/lib/sa-audit"
 import { setWorkforceCommsPlanFlags } from "@/lib/workforce-comms"
+import { provisionOrgEntitlements } from "@/lib/entitlement-provisioning"
 import type Stripe from "stripe"
 import type { PlanKey, ModuleId } from "@/lib/pricing"
 
@@ -26,6 +27,7 @@ export async function POST(
     productLine?: string
     employeeCount?: number
     locationCount?: number
+    stationLimit?: number | null
     intelligenceModules?: string[]
     intelligenceSuiteEnabled?: boolean
     discountPercent?: number | null
@@ -196,6 +198,7 @@ export async function POST(
   if ("discountLabel" in body) dbData.discountLabel = body.discountLabel ?? null
   if (body.employeeCount !== undefined) dbData.employeeLimit = body.employeeCount
   if (body.locationCount !== undefined) dbData.locationLimit = body.locationCount
+  if ("stationLimit" in body) dbData.stationLimit = body.stationLimit ?? null
 
   if (Object.keys(dbData).length === 0 && stripeActions.length === 0) {
     return NextResponse.json({ error: "No changes" }, { status: 400 })
@@ -205,6 +208,9 @@ export async function POST(
 
   if (body.plan !== undefined) {
     await setWorkforceCommsPlanFlags(id, body.plan)
+    // For Essentials, check whether the risk intel addon is active on the org
+    const riskAddonEnabled = updatedOrg.risk_intelligence_addon_enabled ?? false
+    await provisionOrgEntitlements(id, body.plan, { riskIntelligenceAddon: riskAddonEnabled })
   }
 
   const after: Record<string, unknown> = {

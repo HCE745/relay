@@ -1,5 +1,5 @@
 import type { PlanKey, ModuleId } from "./pricing"
-import { PLANS, PRO_EMPLOYEE_BANDS, PP_EMPLOYEE_BANDS } from "./pricing"
+import { PLANS, PRO_EMPLOYEE_BANDS, PP_EMPLOYEE_BANDS, STATION_CONFIG } from "./pricing"
 
 // Warn at startup if any Stripe price env vars are missing.
 // This surfaces misconfiguration early rather than at checkout time.
@@ -25,6 +25,8 @@ import { PLANS, PRO_EMPLOYEE_BANDS, PP_EMPLOYEE_BANDS } from "./pricing"
     "STRIPE_PRICE_BENCHMARK_INTELLIGENCE",
     "STRIPE_PRICE_PURCHASE_INTELLIGENCE",
     "STRIPE_PRICE_INTELLIGENCE_SUITE",
+    "STRIPE_PRICE_ADDITIONAL_STATION",
+    "STRIPE_PRICE_RISK_INTELLIGENCE_ADDON",
   ]
   for (const key of required) {
     if (!process.env[key]) {
@@ -62,6 +64,10 @@ export function getPriceId(key: string): string {
     benchmark_intelligence:    process.env.STRIPE_PRICE_BENCHMARK_INTELLIGENCE,
     purchase_intelligence:     process.env.STRIPE_PRICE_PURCHASE_INTELLIGENCE,
     intelligence_suite:        process.env.STRIPE_PRICE_INTELLIGENCE_SUITE,
+    // Station add-on (all Standard plans)
+    additional_station:        process.env.STRIPE_PRICE_ADDITIONAL_STATION,
+    // Risk Intelligence add-on (Essentials only; included in Pro/PP)
+    risk_intelligence_addon:   process.env.STRIPE_PRICE_RISK_INTELLIGENCE_ADDON,
   }
   const id = map[key]
   if (!id) throw new Error(`Missing Stripe price ID for key: ${key}`)
@@ -95,19 +101,23 @@ export function buildLineItems({
   locationCount,
   selectedModuleIds,
   intelligenceSuite,
+  additionalStations,
+  riskIntelligenceAddon,
 }: {
-  plan:              PlanKey
-  employeeCount:     number
-  locationCount:     number
-  selectedModuleIds: ModuleId[]
-  intelligenceSuite: boolean
+  plan:                  PlanKey
+  employeeCount:         number
+  locationCount:         number
+  selectedModuleIds:     ModuleId[]
+  intelligenceSuite:     boolean
+  additionalStations?:   number   // extra kiosk stations beyond plan-included count
+  riskIntelligenceAddon?: boolean  // Essentials-only add-on
 }): LineItem[] {
   const items: LineItem[] = []
 
   // Base plan
   items.push({ price: getPriceId(plan), quantity: 1 })
 
-  // Wash Essentials: base + per-additional-location add-on. No employee scaling or modules.
+  // Wash Essentials: base + per-additional-location add-on. No employee scaling, modules, or stations.
   if (plan === "wash_essentials") {
     const extra = Math.max(0, locationCount - PLANS.wash_essentials.includedLocations)
     if (extra > 0) {
@@ -145,6 +155,17 @@ export function buildLineItems({
     if (extra > 0) items.push({ price: getPriceId("pp_additional_location"), quantity: extra })
 
     // Intelligence Suite is included in PP base price — no separate line item
+  }
+
+  // Station add-ons: Essentials, Professional, Professional Plus (not Wash Essentials — excluded above)
+  const stationExtra = additionalStations ?? 0
+  if (stationExtra > 0) {
+    items.push({ price: getPriceId("additional_station"), quantity: stationExtra })
+  }
+
+  // Risk Intelligence add-on: Essentials only (Pro/PP have it included in base)
+  if (plan === "essentials" && riskIntelligenceAddon) {
+    items.push({ price: getPriceId("risk_intelligence_addon"), quantity: 1 })
   }
 
   return items

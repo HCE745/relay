@@ -44,6 +44,19 @@ export const PLANS = {
 
 export type PlanKey = keyof typeof PLANS
 
+// ─── Station (shared-kiosk) configuration per plan ───────────────────────────
+
+export const STATION_ADDON_PRICE          = 25   // USD/mo per additional station
+export const RISK_INTELLIGENCE_ADDON_PRICE = 99  // USD/mo for Essentials add-on
+
+export const STATION_CONFIG = {
+  essentials:        { includedStations: 2,  maxStations: 5,    stationWorkforceLimit: 75  },
+  professional:      { includedStations: 5,  maxStations: 20,   stationWorkforceLimit: 300 },
+  professional_plus: { includedStations: 15, maxStations: null, stationWorkforceLimit: 1000 },
+} as const
+
+export type StationPlanKey = keyof typeof STATION_CONFIG
+
 // ─── Employee bands ───────────────────────────────────────────────────────────
 
 export interface EmployeeBand {
@@ -100,12 +113,14 @@ export const INTELLIGENCE_SUITE_PRICE = 199
 // ─── Price calculation ────────────────────────────────────────────────────────
 
 export interface PricingInput {
-  plan:              PlanKey
-  employeeCount:     number
-  locationCount:     number
-  selectedModuleIds: ModuleId[]
-  intelligenceSuite: boolean
-  discountPercent?:  number
+  plan:                 PlanKey
+  employeeCount:        number
+  locationCount:        number
+  selectedModuleIds:    ModuleId[]
+  intelligenceSuite:    boolean
+  discountPercent?:     number
+  additionalStations?:  number   // extra kiosk stations beyond plan-included count
+  riskIntelligenceAddon?: boolean // Essentials-only Risk Intelligence add-on
 }
 
 export interface PricingResult {
@@ -113,6 +128,7 @@ export interface PricingResult {
   locationScaling:     number
   employeeScaling:     number
   moduleCost:          number
+  stationCost:         number
   totalBeforeDiscount: number
   discountAmount:      number
   totalAfterDiscount:  number
@@ -121,7 +137,7 @@ export interface PricingResult {
 }
 
 export function calculatePrice(input: PricingInput): PricingResult {
-  // Wash Essentials: location-based pricing only — no employee scaling or modules.
+  // Wash Essentials: location-based pricing only — no employee scaling, modules, or stations.
   if (input.plan === "wash_essentials") {
     const cfg   = PLANS.wash_essentials
     const extra = Math.max(0, input.locationCount - cfg.includedLocations)
@@ -135,6 +151,7 @@ export function calculatePrice(input: PricingInput): PricingResult {
       locationScaling,
       employeeScaling:     0,
       moduleCost:          0,
+      stationCost:         0,
       totalBeforeDiscount,
       discountAmount,
       totalAfterDiscount:  totalBeforeDiscount - discountAmount,
@@ -169,7 +186,16 @@ export function calculatePrice(input: PricingInput): PricingResult {
   }
   // Professional Plus: intelligence suite is included in base price — no additional charge
 
-  const totalBeforeDiscount = basePrice + employeeScaling + locationScaling + moduleCost
+  // Station cost: additional kiosk stations beyond the plan-included count
+  const stationCost = (input.additionalStations ?? 0) * STATION_ADDON_PRICE
+
+  // Risk Intelligence add-on: Essentials only — Pro/PP have it included
+  const riskAddonCost =
+    input.plan === "essentials" && input.riskIntelligenceAddon
+      ? RISK_INTELLIGENCE_ADDON_PRICE
+      : 0
+
+  const totalBeforeDiscount = basePrice + employeeScaling + locationScaling + moduleCost + stationCost + riskAddonCost
   const discountAmount      = input.discountPercent
     ? Math.round(totalBeforeDiscount * (input.discountPercent / 100))
     : 0
@@ -180,6 +206,7 @@ export function calculatePrice(input: PricingInput): PricingResult {
     locationScaling,
     employeeScaling,
     moduleCost,
+    stationCost,
     totalBeforeDiscount,
     discountAmount,
     totalAfterDiscount,

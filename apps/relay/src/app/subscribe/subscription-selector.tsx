@@ -4,13 +4,15 @@ import { useState, useEffect, useCallback } from "react"
 import {
   Check, ChevronRight, AlertTriangle, Zap, Building2,
   Users, MapPin, Loader2, Star, Lock, Phone, Droplets,
+  Tv, Shield,
 } from "lucide-react"
 import { RelayWordmark } from "@/components/logo"
 import {
   PLANS, PRO_EMPLOYEE_BANDS, PP_EMPLOYEE_BANDS,
   INTELLIGENCE_MODULES, INTELLIGENCE_SUITE_PRICE,
+  STATION_CONFIG, STATION_ADDON_PRICE, RISK_INTELLIGENCE_ADDON_PRICE,
   calculatePrice, getEmployeeBand,
-  type PlanKey, type ModuleId,
+  type PlanKey, type ModuleId, type StationPlanKey,
 } from "@/lib/pricing"
 
 // ─── Plan feature lists ───────────────────────────────────────────────────────
@@ -229,6 +231,8 @@ export function SubscriptionSelector({
     ))
   )
   const [suitePurchased, setSuitePurchased] = useState(initialSuite)
+  const [additionalStations,    setAdditionalStations]    = useState(0)
+  const [riskIntelligenceAddon, setRiskIntelligenceAddon] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error,  setError]  = useState("")
 
@@ -276,12 +280,14 @@ export function SubscriptionSelector({
   const band           = isPlan ? getEmployeeBand(employeeCount, plan) : PRO_EMPLOYEE_BANDS[0]
 
   const pricing = isPlan ? calculatePrice({
-    plan:              plan,
+    plan:                 plan,
     employeeCount,
     locationCount,
-    selectedModuleIds: Array.from(selectedModules),
-    intelligenceSuite: suitePurchased,
-    discountPercent:   discountPercent ?? undefined,
+    selectedModuleIds:    Array.from(selectedModules),
+    intelligenceSuite:    suitePurchased,
+    discountPercent:      discountPercent ?? undefined,
+    additionalStations:   additionalStations,
+    riskIntelligenceAddon: isEss ? riskIntelligenceAddon : false,
   }) : null
 
   // Enforcement: clamp employee count to plan max when switching tiers
@@ -297,6 +303,14 @@ export function SubscriptionSelector({
     if (isPro && locationCount > 15)   setLocationCount(15)
     if (isPP  && locationCount > 100)  setLocationCount(100)
   }, [tier]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Reset station/addon state when switching tiers
+  useEffect(() => {
+    setAdditionalStations(0)
+    if (!isEss) setRiskIntelligenceAddon(false)
+  }, [tier]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const stationCfg = STATION_CONFIG[plan as StationPlanKey] ?? null
 
   const recommendedTier: Tier =
     employeeCount > 500 || locationCount > 15 ? "professional_plus"
@@ -331,11 +345,13 @@ export function SubscriptionSelector({
         method:  "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          plan:              plan,
+          plan:                 plan,
           employeeCount,
           locationCount,
-          selectedModuleIds: Array.from(selectedModules),
-          intelligenceSuite: suitePurchased || isPP,
+          selectedModuleIds:    Array.from(selectedModules),
+          intelligenceSuite:    suitePurchased || isPP,
+          additionalStations:   additionalStations > 0 ? additionalStations : undefined,
+          riskIntelligenceAddon: isEss && riskIntelligenceAddon ? true : undefined,
         }),
       })
       const j = await res.json().catch(() => ({})) as { checkoutUrl?: string; error?: string }
@@ -626,6 +642,89 @@ export function SubscriptionSelector({
         </div>
       )}
 
+      {/* Station licensing (Essentials, Professional, Professional Plus) */}
+      {!isEnterprise && stationCfg && (
+        <div className="bg-white rounded-2xl border border-gray-200 p-6 mb-5">
+          <div className="flex items-center gap-2 mb-1">
+            <Tv className="w-4 h-4 text-blue-600" />
+            <h2 className="font-semibold text-gray-900">Shared Kiosk Stations</h2>
+            <span className="text-xs text-gray-500">
+              {stationCfg.includedStations} included · +${STATION_ADDON_PRICE}/mo each
+              {stationCfg.maxStations !== null ? ` · max ${stationCfg.maxStations}` : ""}
+            </span>
+          </div>
+          <p className="text-xs text-gray-500 mb-4">
+            Dedicated tablets or kiosks for field employee clock-in and reporting. Workforce limit: {stationCfg.stationWorkforceLimit} employees.
+          </p>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setAdditionalStations(n => Math.max(0, n - 1))}
+              className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-50 transition-colors"
+            >
+              −
+            </button>
+            <span className="text-lg font-semibold text-gray-900 w-16 text-center">
+              {stationCfg.includedStations + additionalStations}
+            </span>
+            <button
+              type="button"
+              onClick={() => setAdditionalStations(n => {
+                const maxExtra = stationCfg.maxStations !== null
+                  ? stationCfg.maxStations - stationCfg.includedStations
+                  : n + 1
+                return Math.min(n + 1, maxExtra)
+              })}
+              className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-50 transition-colors"
+            >
+              +
+            </button>
+            <span className="text-sm text-gray-500">
+              station{(stationCfg.includedStations + additionalStations) !== 1 ? "s" : ""}
+              {additionalStations > 0 && (
+                <span className="text-gray-400"> · {additionalStations} additional @ +${STATION_ADDON_PRICE}/mo each</span>
+              )}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Risk Intelligence add-on (Essentials only) */}
+      {isEss && (
+        <div className="bg-white rounded-2xl border border-gray-200 p-6 mb-5">
+          <div className="flex items-center gap-2 mb-1">
+            <Shield className="w-4 h-4 text-indigo-600" />
+            <h2 className="font-semibold text-gray-900">Risk Intelligence</h2>
+            <span className="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full font-medium">Optional add-on</span>
+          </div>
+          <p className="text-xs text-gray-500 mb-4">
+            AI-powered risk scoring, 11 risk domains, predictive alerts, and risk trend reports. Included in Professional and above.
+          </p>
+          <button
+            type="button"
+            onClick={() => setRiskIntelligenceAddon(!riskIntelligenceAddon)}
+            className={`w-full flex items-center justify-between p-4 rounded-xl border-2 transition-all ${
+              riskIntelligenceAddon ? "border-indigo-600 bg-indigo-50" : "border-gray-200 hover:border-indigo-300"
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                riskIntelligenceAddon ? "border-indigo-600 bg-indigo-600" : "border-gray-300"
+              }`}>
+                {riskIntelligenceAddon && <Check className="w-3 h-3 text-white" />}
+              </div>
+              <div className="text-left">
+                <p className="font-semibold text-gray-900">Add Risk Intelligence</p>
+                <p className="text-xs text-gray-500">11 domains · AI scoring · monthly briefings</p>
+              </div>
+            </div>
+            <p className="text-lg font-bold text-gray-900">
+              ${RISK_INTELLIGENCE_ADDON_PRICE}<span className="text-xs font-normal text-gray-500">/mo</span>
+            </p>
+          </button>
+        </div>
+      )}
+
       {/* Intelligence Modules (Professional only — optional add-ons) */}
       {isPro && (
         <div
@@ -752,6 +851,15 @@ export function SubscriptionSelector({
                 label={`Location scaling (${Math.max(0, locationCount - locationIncluded)} additional)`}
                 amount={pricing.locationScaling}
               />
+            )}
+            {stationCfg && additionalStations > 0 && (
+              <PriceRow
+                label={`Station licensing (+${additionalStations} additional station${additionalStations !== 1 ? "s" : ""})`}
+                amount={pricing.stationCost}
+              />
+            )}
+            {isEss && riskIntelligenceAddon && (
+              <PriceRow label="Risk Intelligence add-on" amount={RISK_INTELLIGENCE_ADDON_PRICE} />
             )}
             {isPP && (
               <div className="flex items-center justify-between text-sm py-1">

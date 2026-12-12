@@ -5,9 +5,10 @@ import { cn } from "@/lib/utils"
 import {
   AlertCircle, Clock, Mail, CheckCircle, Building2,
   ArrowLeft, ArrowUpRight, ArrowDownLeft, Send, Loader2, X, Calendar, Eye, EyeOff,
-  MousePointer, TrendingUp,
+  MousePointer, TrendingUp, User, Phone, FileText,
 } from "lucide-react"
 import { EmailActionMenu } from "@/components/crm/email-action-menu"
+import Link from "next/link"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -59,6 +60,18 @@ interface CrmEmail {
   lastOpenedAt:   string | null
 }
 
+interface ContactTask {
+  id:          string
+  title:       string
+  taskType:    string
+  priority:    string
+  dueAt:       string | null
+  notes:       string | null
+  contact:     { id: string; name: string; email: string | null; assignedToId: string | null; assignedTo: { id: string; name: string } | null } | null
+  prospect:    { id: string; companyName: string; assignedToId: string | null } | null
+  assignedTo:  { id: string; name: string } | null
+}
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function daysSince(isoDate: string): number {
@@ -94,9 +107,12 @@ const URGENCY_STYLES = {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function FollowUpsPage() {
-  const [followUps,   setFollowUps]   = useState<FollowUp[]>([])
-  const [loading,     setLoading]     = useState(true)
-  const [selectedId,  setSelectedId]  = useState<string | null>(null)
+  const [followUps,     setFollowUps]     = useState<FollowUp[]>([])
+  const [contactTasks,  setContactTasks]  = useState<ContactTask[]>([])
+  const [loading,       setLoading]       = useState(true)
+  const [loadingTasks,  setLoadingTasks]  = useState(true)
+  const [selectedId,    setSelectedId]    = useState<string | null>(null)
+  const [tab,           setTab]           = useState<"email" | "contacts">("email")
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -109,7 +125,18 @@ export default function FollowUpsPage() {
     }
   }, [])
 
-  useEffect(() => { void load() }, [load])
+  const loadContactTasks = useCallback(async () => {
+    setLoadingTasks(true)
+    try {
+      const res  = await fetch("/api/sales/follow-ups/contacts")
+      const data = await res.json() as { tasks: ContactTask[] }
+      setContactTasks(data.tasks ?? [])
+    } finally {
+      setLoadingTasks(false)
+    }
+  }, [])
+
+  useEffect(() => { void load(); void loadContactTasks() }, [load, loadContactTasks])
 
   const selected = followUps.find(f => f.id === selectedId) ?? null
 
@@ -122,13 +149,22 @@ export default function FollowUpsPage() {
   }
 
   async function ignoreReminder(emailId: string) {
-    await fetch(`/api/super-admin/crm/emails/${emailId}`, {
+    await fetch(`/api/sales/emails/${emailId}`, {
       method:  "PATCH",
       headers: { "Content-Type": "application/json" },
       body:    JSON.stringify({ action: "mark_followup_done" }),
     })
     setFollowUps(prev => prev.filter(f => f.id !== emailId))
     if (selectedId === emailId) setSelectedId(null)
+  }
+
+  async function completeContactTask(taskId: string) {
+    await fetch(`/api/sales/tasks/${taskId}`, {
+      method:  "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body:    JSON.stringify({ complete: true }),
+    })
+    setContactTasks(prev => prev.filter(t => t.id !== taskId))
   }
 
   return (
@@ -139,16 +175,88 @@ export default function FollowUpsPage() {
         "flex flex-col border-r border-gray-800 bg-gray-900 overflow-y-auto",
         selected ? "hidden md:flex md:w-80 lg:w-96 shrink-0" : "flex-1",
       )}>
-        <div className="px-5 py-4 border-b border-gray-800 shrink-0" data-tour="rep-stage-system">
-          <h1 className="text-base font-bold text-white">Follow-Ups</h1>
-          <p className="text-xs text-gray-500 mt-0.5">
-            {loading ? "Loading…" :
-             followUps.length === 0 ? "All caught up" :
-             `${followUps.length} pending`}
-          </p>
+        <div className="px-5 pt-4 pb-0 border-b border-gray-800 shrink-0" data-tour="rep-stage-system">
+          <h1 className="text-base font-bold text-white mb-3">Follow-Ups</h1>
+          <div className="flex gap-1">
+            <button
+              onClick={() => setTab("email")}
+              className={cn("px-3 py-1.5 text-xs font-medium rounded-t-lg transition-colors",
+                tab === "email" ? "bg-gray-800 text-white" : "text-gray-500 hover:text-gray-300")}
+            >
+              Email{followUps.length > 0 ? ` (${followUps.length})` : ""}
+            </button>
+            <button
+              onClick={() => setTab("contacts")}
+              className={cn("px-3 py-1.5 text-xs font-medium rounded-t-lg transition-colors",
+                tab === "contacts" ? "bg-gray-800 text-white" : "text-gray-500 hover:text-gray-300")}
+            >
+              Contact Tasks{contactTasks.length > 0 ? ` (${contactTasks.length})` : ""}
+            </button>
+          </div>
         </div>
 
-        {loading ? (
+        {tab === "contacts" ? (
+          loadingTasks ? (
+            <div className="flex items-center justify-center py-20">
+              <Loader2 className="w-5 h-5 text-gray-600 animate-spin" />
+            </div>
+          ) : contactTasks.length === 0 ? (
+            <div className="flex flex-col items-center justify-center flex-1 py-20 text-center px-6">
+              <CheckCircle className="w-12 h-12 text-emerald-600 mb-3" />
+              <p className="text-gray-400 font-medium">No open contact tasks</p>
+              <p className="text-gray-600 text-sm mt-1">Tasks linked to your assigned contacts appear here.</p>
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto divide-y divide-gray-800">
+              {contactTasks.map(t => {
+                const isOverdue = t.dueAt && new Date(t.dueAt) < new Date()
+                const taskTypeIcon = t.taskType === "call" ? Phone : t.taskType === "email" ? Mail : FileText
+                const TaskIcon = taskTypeIcon
+                return (
+                  <div key={t.id} className="px-4 py-3 hover:bg-gray-800/40 transition-colors group">
+                    <div className="flex items-start gap-3">
+                      <TaskIcon className="w-4 h-4 mt-0.5 text-gray-500 shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm text-white truncate">{t.title}</p>
+                        {t.contact && (
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <User className="w-3 h-3 text-indigo-400" />
+                            <span className="text-xs text-indigo-400">{t.contact.name}</span>
+                            {t.contact.assignedTo && (
+                              <span className="text-xs text-gray-600">→ {t.contact.assignedTo.name}</span>
+                            )}
+                          </div>
+                        )}
+                        {t.prospect && (
+                          <Link
+                            href={`/sales/companies/${t.prospect.id}`}
+                            className="text-xs text-gray-500 hover:text-gray-300 flex items-center gap-1 mt-0.5 w-fit"
+                          >
+                            <Building2 className="w-3 h-3" />
+                            {t.prospect.companyName}
+                          </Link>
+                        )}
+                        {t.dueAt && (
+                          <p className={cn("text-xs mt-1", isOverdue ? "text-red-400" : "text-gray-500")}>
+                            {isOverdue ? "Overdue · " : "Due · "}
+                            {new Date(t.dueAt).toLocaleDateString([], { month: "short", day: "numeric" })}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        onClick={() => void completeContactTask(t.id)}
+                        className="opacity-0 group-hover:opacity-100 p-1 text-gray-500 hover:text-emerald-400 transition-all"
+                        title="Mark complete"
+                      >
+                        <CheckCircle className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )
+        ) : loading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="w-5 h-5 text-gray-600 animate-spin" />
           </div>
@@ -203,8 +311,8 @@ export default function FollowUpsPage() {
         )}
       </div>
 
-      {/* ── Right: thread detail ── */}
-      <div className={cn("flex-1 flex flex-col min-h-0", !selected && "hidden md:flex")}>
+      {/* ── Right: thread detail (email tab only) ── */}
+      <div className={cn("flex-1 flex flex-col min-h-0", (tab !== "email" || !selected) && "hidden md:flex")}>
         {selected ? (
           <ThreadDetail
             followUp={selected}

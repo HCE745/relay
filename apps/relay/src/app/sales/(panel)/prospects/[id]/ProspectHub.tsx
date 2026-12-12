@@ -363,6 +363,19 @@ export function ProspectHub({
     } finally { setSavingContactEdit(false) }
   }
 
+  async function setPrimaryContact(contactId: string) {
+    const res = await fetch(`/api/sales/companies/${company.id}/contacts/${contactId}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isPrimaryContact: true }),
+    })
+    if (res.ok) {
+      setCompany(c => ({
+        ...c,
+        contacts: c.contacts.map(ct => ({ ...ct, isPrimaryContact: ct.id === contactId })),
+      }))
+    }
+  }
+
   async function deleteContact(contactId: string) {
     setDeleteContactError(null)
     try {
@@ -1180,12 +1193,22 @@ export function ProspectHub({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-medium text-white text-sm">{c.name}</span>
-                      {c.isPrimaryContact && <span className="text-[10px] bg-indigo-900/40 text-indigo-300 px-1.5 py-0.5 rounded-full">Primary</span>}
+                      {c.isPrimaryContact
+                        ? <span className="text-[10px] bg-indigo-900/40 text-indigo-300 px-1.5 py-0.5 rounded-full">Primary</span>
+                        : <span className="text-[10px] bg-gray-800 text-gray-500 px-1.5 py-0.5 rounded-full">Secondary</span>
+                      }
                       {c.isDecisionMaker  && <span className="text-[10px] bg-yellow-900/40 text-yellow-400 px-1.5 py-0.5 rounded-full flex items-center gap-0.5"><Star className="w-2.5 h-2.5" />DM</span>}
                       {c.isChampion       && <span className="text-[10px] bg-green-900/40  text-green-400  px-1.5 py-0.5 rounded-full flex items-center gap-0.5"><Shield className="w-2.5 h-2.5" />Champion</span>}
+                      {c.assignedTo && <span className="text-[10px] bg-gray-800 text-gray-500 px-1.5 py-0.5 rounded-full">→ {c.assignedTo.name}</span>}
                     </div>
                     <p className="text-xs text-gray-500 truncate">{[c.title, c.email].filter(Boolean).join(" · ")}</p>
                   </div>
+                  {!c.isPrimaryContact && (
+                    <button
+                      onClick={e => { e.stopPropagation(); void setPrimaryContact(c.id) }}
+                      className="text-xs text-gray-500 hover:text-indigo-300 px-2 py-0.5 rounded transition-colors shrink-0"
+                    >Set Primary</button>
+                  )}
                   <button
                     onClick={e => { e.stopPropagation(); setSelectedContactId(c.id) }}
                     className="text-xs text-indigo-400 hover:text-indigo-300 px-2 py-0.5 rounded transition-colors shrink-0"

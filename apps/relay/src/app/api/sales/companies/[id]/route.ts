@@ -66,9 +66,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
   if (!company) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
-  // Reps can only view their own assigned prospects
-  if (!info.isManager && !info.isSuperAdmin && company.assignedToId !== info.salesUserId) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 })
+  // Reps can view a company when they own it OR when they have a contact assigned to them in it.
+  if (!info.isManager && !info.isSuperAdmin) {
+    const isCompanyOwner    = company.assignedToId === info.salesUserId
+    const hasAssignedContact = company.contacts.some(c => c.assignedToId === info.salesUserId)
+    if (!isCompanyOwner && !hasAssignedContact) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 })
+    }
   }
 
   return NextResponse.json({ company })

@@ -58,10 +58,12 @@ export async function PATCH(
     if (info.salesUserId && isNewCompletion) {
       trackActivity(info.salesUserId, "tasksCompleted");
 
-      // followUpsWorked tracks email follow-up outreach specifically.
-      // Call tasks are measured separately via CALL_ATTEMPTED/CONNECTED/VOICEMAIL
-      // activity records — incrementing followUpsWorked for them would double-count.
-      if (task.taskType === "email") {
+      // followUpsWorked = legitimate telephone + email follow-ups.
+      // Call tasks (any call completion) and email tasks both qualify.
+      // The per-channel breakdown (CALL_ATTEMPTED/CONNECTED/VOICEMAIL vs EMAIL_SENT)
+      // lives in SalesCrmActivity; followUpsWorked is the aggregate daily counter.
+      // Other task types (linkedin, proposal, contract, other) are NOT follow-ups.
+      if (task.taskType === "email" || task.taskType === "call") {
         trackActivity(info.salesUserId, "followUpsWorked");
       }
 

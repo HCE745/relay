@@ -186,6 +186,9 @@ jobs:
         run: |
           VERCEL_TOKEN="$(printf '%s' "$VERCEL_TOKEN_RAW" | tr -d '\n\r')"
           echo "Deploying to Vercel production..."
+          # Remove any stale .vercel/project.json — project identity is passed via
+          # VERCEL_ORG_ID / VERCEL_PROJECT_ID env vars already set above.
+          rm -f .vercel/project.json
           vercel deploy --prod --yes --token="$VERCEL_TOKEN" 2>&1 | tee /tmp/vercel_out.txt
           EXIT_CODE=${PIPESTATUS[0]}
           DEPLOY_URL=$(tail -1 /tmp/vercel_out.txt)

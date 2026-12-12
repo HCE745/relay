@@ -30,6 +30,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<Para
     })
   }
 
+  // Validate assignedToId if provided — only managers/SA may reassign contacts
+  if ("assignedToId" in body && body.assignedToId !== null && body.assignedToId !== undefined && body.assignedToId !== "") {
+    if (!info.isManager && !info.isSuperAdmin) {
+      return NextResponse.json({ error: "Only managers can assign contacts" }, { status: 403 })
+    }
+    const salesUser = await prisma.salesUser.findUnique({ where: { id: body.assignedToId as string }, select: { isActive: true } })
+    if (!salesUser?.isActive) return NextResponse.json({ error: "Invalid assignedToId" }, { status: 400 })
+  }
+
   const contact = await prisma.prospectContact.update({
     where: { id: contactId },
     data:  {
@@ -45,7 +54,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<Para
       ...(body.isDecisionMaker  !== undefined && { isDecisionMaker:  body.isDecisionMaker as boolean }),
       ...(body.isChampion       !== undefined && { isChampion:       body.isChampion as boolean }),
       ...(body.notes            !== undefined && { notes:            body.notes as string | null }),
+      ...("assignedToId" in body && (info.isManager || info.isSuperAdmin) && {
+        assignedToId: (body.assignedToId as string | null | undefined) || null,
+      }),
     },
+    include: { assignedTo: { select: { id: true, name: true } } },
   })
 
   return NextResponse.json({ contact })

@@ -57,8 +57,13 @@ export async function PATCH(
 
     if (info.salesUserId && isNewCompletion) {
       trackActivity(info.salesUserId, "tasksCompleted");
-      // Every completed task counts as a follow-up worked
-      trackActivity(info.salesUserId, "followUpsWorked");
+
+      // followUpsWorked tracks email follow-up outreach specifically.
+      // Call tasks are measured separately via CALL_ATTEMPTED/CONNECTED/VOICEMAIL
+      // activity records — incrementing followUpsWorked for them would double-count.
+      if (task.taskType === "email") {
+        trackActivity(info.salesUserId, "followUpsWorked");
+      }
 
       if (task.prospectId) {
         // Determine activity type: call tasks record phone activity for metrics

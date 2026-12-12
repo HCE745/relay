@@ -180,19 +180,19 @@ export default function SalesEmailPage() {
       .then(r => r.json())
       .then(d => setTemplates((d as { templates: Template[] }).templates ?? []))
       .catch(() => null)
-    fetch("/api/super-admin/crm/demo-calls")
+    // Contacts for autocomplete: dedicated contacts endpoint scoped by role
+    // (reps see contacts from their companies + contacts assigned to them;
+    //  managers/SA see all contacts — includes ownership indicators)
+    fetch("/api/sales/contacts")
       .then(r => r.json())
-      .then(d => setContacts(
-        ((d as { calls: { id: string; contactName: string; contactEmail: string; companyName: string }[] }).calls ?? [])
-          .filter(c => c.contactEmail)
-      ))
+      .then((d: { contacts?: Contact[] }) => setContacts(d.contacts ?? []))
       .catch(() => null)
   }, [load])
 
   async function syncImap() {
     setSyncing(true); setSyncMsg("")
     try {
-      const res  = await fetch("/api/super-admin/crm/imap-sync", { method: "POST" })
+      const res  = await fetch("/api/sales/imap-sync", { method: "POST" })
       const data = await res.json() as { result?: { synced: number }; error?: string }
       setSyncMsg(data.error ? `Error: ${data.error}` : `Synced ${data.result?.synced ?? 0} new emails`)
       void load()
@@ -205,7 +205,7 @@ export default function SalesEmailPage() {
     const unread = thread.emails.filter(e => e.direction === "received" && !e.isRead)
     if (!unread.length) return
     await Promise.all(unread.map(e =>
-      fetch(`/api/super-admin/crm/emails/${e.id}`, {
+      fetch(`/api/sales/emails/${e.id}`, {
         method:  "PATCH",
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({ action: "mark_read" }),
@@ -894,7 +894,7 @@ function ThreadDetail({ thread, onBack, onReplySuccess, onEmailAction, onForward
     setSavingReminder(true)
     const due = new Date()
     due.setDate(due.getDate() + days)
-    await fetch(`/api/super-admin/crm/emails/${emailId}`, {
+    await fetch(`/api/sales/emails/${emailId}`, {
       method:  "PATCH",
       headers: { "Content-Type": "application/json" },
       body:    JSON.stringify({ action: "set_followup", followUpDate: due.toISOString().split("T")[0] }),
@@ -907,7 +907,7 @@ function ThreadDetail({ thread, onBack, onReplySuccess, onEmailAction, onForward
   }
 
   async function markReminderDone(emailId: string) {
-    await fetch(`/api/super-admin/crm/emails/${emailId}`, {
+    await fetch(`/api/sales/emails/${emailId}`, {
       method:  "PATCH",
       headers: { "Content-Type": "application/json" },
       body:    JSON.stringify({ action: "mark_followup_done" }),

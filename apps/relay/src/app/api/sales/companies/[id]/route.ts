@@ -15,7 +15,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     where: { id },
     include: {
       assignedTo:   { select: { id: true, name: true, email: true } },
-      contacts:     { orderBy: [{ isPrimaryContact: "desc" }, { createdAt: "asc" }] },
+      contacts:     { include: { assignedTo: { select: { id: true, name: true } } }, orderBy: [{ isPrimaryContact: "desc" }, { createdAt: "asc" }] },
       notes:        { orderBy: { createdAt: "desc" }, take: 50 },
       opportunities: {
         include: {

@@ -11,9 +11,19 @@
 ALTER TABLE "ProspectContact"
   ADD COLUMN IF NOT EXISTS "assignedToId" TEXT;
 
-ALTER TABLE "ProspectContact"
-  ADD CONSTRAINT "ProspectContact_assignedToId_fkey"
-  FOREIGN KEY ("assignedToId") REFERENCES "SalesUser"("id") ON DELETE SET NULL;
+-- Guard FK constraint so re-running is safe (Prisma tracks migrations, but belt-and-suspenders)
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'ProspectContact_assignedToId_fkey'
+      AND conrelid = '"ProspectContact"'::regclass
+  ) THEN
+    ALTER TABLE "ProspectContact"
+      ADD CONSTRAINT "ProspectContact_assignedToId_fkey"
+      FOREIGN KEY ("assignedToId") REFERENCES "SalesUser"("id") ON DELETE SET NULL;
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS "ProspectContact_assignedToId_idx"
   ON "ProspectContact"("assignedToId");

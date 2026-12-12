@@ -174,9 +174,28 @@ export async function POST(
     },
   })
 
-  // Track activity counters: email sent + prospect contacted
+  // Track activity counters
   trackActivity(info.salesUserId, "emailsSent")
-  trackActivity(info.salesUserId, "prospectsContacted")
+
+  // prospectsContacted counts UNIQUE prospects per day, not total emails sent.
+  // Check whether this salesperson has already emailed this prospect today.
+  if (info.salesUserId !== "sa") {
+    const todayStart = new Date()
+    todayStart.setUTCHours(0, 0, 0, 0)
+    const priorEmailsToday = await prisma.crmEmail.count({
+      where: {
+        prospectId,
+        sentBySalesUserId: info.salesUserId,
+        direction: "sent",
+        // The email we just created is not yet in this window since we set sentAt: new Date() above.
+        // Count any existing emails sent to this prospect today before this one.
+        sentAt: { gte: todayStart, lt: new Date() },
+      },
+    })
+    if (priorEmailsToday === 0) {
+      trackActivity(info.salesUserId, "prospectsContacted")
+    }
+  }
 
   // Mark research results for this prospect as done (server-controlled, after confirmed send)
   await markOutreachDone({

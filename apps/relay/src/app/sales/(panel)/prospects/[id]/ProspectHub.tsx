@@ -21,6 +21,8 @@ interface Contact {
   phone: string | null; mobile: string | null; linkedinUrl: string | null; department: string | null
   jobLevel: string | null; isPrimaryContact: boolean; isDecisionMaker: boolean
   isChampion: boolean; notes: string | null; createdAt: string
+  assignedToId: string | null
+  assignedTo: { id: string; name: string } | null
 }
 
 interface Opportunity {
@@ -726,7 +728,7 @@ export function ProspectHub({
                 )}
                 {!isEditing
                   ? <>
-                      <button onClick={() => { setEditingContactId(selectedContactId); setContactEditDraft({ name: sc.name, title: sc.title ?? "", email: sc.email ?? "", phone: sc.phone ?? "", mobile: sc.mobile ?? "", linkedinUrl: sc.linkedinUrl ?? "", isDecisionMaker: sc.isDecisionMaker, isPrimaryContact: sc.isPrimaryContact }) }}
+                      <button onClick={() => { setEditingContactId(selectedContactId); setContactEditDraft({ name: sc.name, title: sc.title ?? "", email: sc.email ?? "", phone: sc.phone ?? "", mobile: sc.mobile ?? "", linkedinUrl: sc.linkedinUrl ?? "", isDecisionMaker: sc.isDecisionMaker, isPrimaryContact: sc.isPrimaryContact, assignedToId: sc.assignedToId ?? "" }) }}
                         className="text-xs text-gray-400 hover:text-white transition-colors">Edit</button>
                       <button onClick={() => { setDeletingContact({ id: sc.id, name: sc.name }); setDeleteContactError(null) }}
                         className="text-xs text-red-500/70 hover:text-red-400 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
@@ -775,6 +777,19 @@ export function ProspectHub({
                           </label>
                         ))}
                       </div>
+                      {salesUsers.length > 0 && (
+                        <div className="col-span-2">
+                          <label className="block text-xs text-gray-500 mb-1">Assigned to</label>
+                          <select
+                            value={contactEditDraft.assignedToId ?? ""}
+                            onChange={e => setContactEditDraft(d => ({ ...d, assignedToId: e.target.value || null }))}
+                            className="w-full px-3 py-1.5 bg-gray-800 border border-gray-700 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500"
+                          >
+                            <option value="">Unassigned</option>
+                            {salesUsers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                          </select>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <>
@@ -782,6 +797,7 @@ export function ProspectHub({
                         <span className="font-semibold text-white">{sc.name}</span>
                         {sc.isPrimaryContact && <span className="text-[10px] bg-indigo-900/40 text-indigo-300 px-1.5 py-0.5 rounded-full">Primary</span>}
                         {sc.isDecisionMaker  && <span className="text-[10px] bg-yellow-900/40 text-yellow-400 px-1.5 py-0.5 rounded-full flex items-center gap-0.5"><Star className="w-2.5 h-2.5" />DM</span>}
+                        {sc.assignedTo && <span className="text-[10px] bg-gray-800 text-gray-400 px-1.5 py-0.5 rounded-full">→ {sc.assignedTo.name}</span>}
                       </div>
                       {sc.title && <p className="text-sm text-gray-400 mt-0.5">{sc.title}</p>}
                       <div className="flex flex-wrap gap-4 mt-2 text-sm">

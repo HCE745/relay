@@ -57,19 +57,36 @@ export async function PATCH(
 
     if (info.salesUserId && isNewCompletion) {
       trackActivity(info.salesUserId, "tasksCompleted");
-      // Optionally log a sales activity when completing a task with an outcome
-      if ((outcome || completionNotes) && task.prospectId) {
-        await prisma.salesCrmActivity.create({
-          data: {
-            prospectId:  task.prospectId,
-            contactId:   task.contactId ?? null,
-            salesUserId: info.salesUserId,
-            activityType: "TASK_COMPLETED",
-            subject:     task.title,
-            outcome:     outcome ?? null,
-            notes:       completionNotes ?? null,
-          },
-        }).catch(() => { /* non-fatal */ });
+      // Every completed task counts as a follow-up worked
+      trackActivity(info.salesUserId, "followUpsWorked");
+
+      if (task.prospectId) {
+        // Determine activity type: call tasks record phone activity for metrics
+        const isCallTask = task.taskType === "call"
+        const callActivityType = outcome === "connected"
+          ? "CALL_CONNECTED"
+          : outcome === "voicemail"
+          ? "CALL_VOICEMAIL"
+          : isCallTask
+          ? "CALL_ATTEMPTED"
+          : null
+
+        const activityType = callActivityType ?? "TASK_COMPLETED"
+
+        // Always log activity for call tasks; also log non-call tasks when outcome/notes provided
+        if (callActivityType || outcome || completionNotes) {
+          await prisma.salesCrmActivity.create({
+            data: {
+              prospectId:   task.prospectId,
+              contactId:    task.contactId ?? null,
+              salesUserId:  info.salesUserId !== "sa" ? info.salesUserId : null,
+              activityType,
+              subject:      task.title,
+              outcome:      outcome ?? null,
+              notes:        completionNotes ?? null,
+            },
+          }).catch(() => { /* non-fatal */ });
+        }
       }
     }
 

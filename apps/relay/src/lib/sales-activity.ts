@@ -53,6 +53,11 @@ export async function closeSalesSession(salesUserId: string): Promise<void> {
 // Fire-and-forget: call without await in route handlers.
 // Silently updates the active session's lastActivityAt and increments a daily counter.
 export function trackActivity(salesUserId: string, counter?: ActivityCounter): void {
+  if (salesUserId === "sa") {
+    console.warn("[trackActivity] called with 'sa' placeholder — no SalesUser linked to this SA session yet")
+    return
+  }
+
   const now = new Date()
   const today = todayUTC()
 

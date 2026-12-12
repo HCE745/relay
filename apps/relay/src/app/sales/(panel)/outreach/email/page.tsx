@@ -1263,15 +1263,19 @@ function ComposeModal({ templates, contacts, initialBody, initialSubject, onClos
     setShowTpl(false)
   }
 
-  async function insertDemoLink() {
+  async function insertTrackedLink(destination: string) {
     setInsertingLink(true)
     try {
       const res  = await fetch("/api/sales/demo-link/create", {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ email: to.trim() || null }),
+        body:    JSON.stringify({ email: to.trim() || null, destination }),
       })
-      if (!res.ok) return
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({})) as { error?: string }
+        setError(err.error ?? "Failed to generate tracked link")
+        return
+      }
       const { url } = await res.json() as { url: string }
       const ta = bodyRef.current
       if (ta) {
@@ -1292,6 +1296,9 @@ function ComposeModal({ templates, contacts, initialBody, initialSubject, onClos
       setInsertingLink(false)
     }
   }
+
+  function insertDemoLink() { return insertTrackedLink("/demo") }
+  function insertWebsiteLink() { return insertTrackedLink("https://getrelay.software/") }
 
   async function handleSend() {
     if (!to.trim() || !subject.trim() || !body.trim()) {
@@ -1437,6 +1444,14 @@ function ComposeModal({ templates, contacts, initialBody, initialSubject, onClos
               >
                 {insertingLink ? <Loader2 className="w-3 h-3 animate-spin" /> : <MousePointerClick className="w-3 h-3" />}
                 Insert Demo Link
+              </button>
+              <button
+                onClick={() => void insertWebsiteLink()}
+                disabled={insertingLink}
+                className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-purple-400 disabled:opacity-50 transition-colors"
+              >
+                {insertingLink ? <Loader2 className="w-3 h-3 animate-spin" /> : <MousePointerClick className="w-3 h-3" />}
+                Insert Website Link
               </button>
             </div>
 

@@ -633,7 +633,7 @@ function SlideOver({ company, onClose, allCompanies, selectedIndex, onNavigate, 
     }
   }
 
-  async function insertDemoLink() {
+  async function insertTrackedLink(destination: string) {
     if (!created) return
     setInsertingLink(true)
     try {
@@ -641,9 +641,13 @@ function SlideOver({ company, onClose, allCompanies, selectedIndex, onNavigate, 
       const res = await fetch("/api/sales/demo-link/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prospectId: created.prospectId, contactId: sc?.id ?? null }),
+        body: JSON.stringify({ prospectId: created.prospectId, contactId: sc?.id ?? null, destination }),
       })
-      if (!res.ok) return
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({})) as { error?: string }
+        setEmailError(err.error ?? "Failed to generate tracked link")
+        return
+      }
       const { url } = await res.json() as { url: string }
       const ta = emailBodyRef.current
       if (ta) {
@@ -663,6 +667,9 @@ function SlideOver({ company, onClose, allCompanies, selectedIndex, onNavigate, 
       setInsertingLink(false)
     }
   }
+
+  function insertDemoLink() { return insertTrackedLink("/demo") }
+  function insertWebsiteLink() { return insertTrackedLink("https://getrelay.software/") }
 
   async function handleLogInteraction() {
     if (!created) return
@@ -986,11 +993,18 @@ function SlideOver({ company, onClose, allCompanies, selectedIndex, onNavigate, 
                           onChange={e => setEmailSubject(e.target.value)} className={inputCls} />
                         <textarea ref={emailBodyRef} rows={6} placeholder="Message…" value={emailBody}
                           onChange={e => setEmailBody(e.target.value)} className={`${inputCls} resize-none`} />
-                        <button onClick={() => void insertDemoLink()} disabled={insertingLink}
-                          className="text-[11px] text-indigo-400 hover:text-indigo-300 flex items-center gap-1 transition-colors">
-                          <Link2 className="w-3 h-3" />
-                          {insertingLink ? "Inserting…" : "Insert demo link"}
-                        </button>
+                        <div className="flex items-center gap-3">
+                          <button onClick={() => void insertDemoLink()} disabled={insertingLink}
+                            className="text-[11px] text-indigo-400 hover:text-indigo-300 flex items-center gap-1 transition-colors">
+                            <Link2 className="w-3 h-3" />
+                            {insertingLink ? "Inserting…" : "Insert Demo Link"}
+                          </button>
+                          <button onClick={() => void insertWebsiteLink()} disabled={insertingLink}
+                            className="text-[11px] text-purple-400 hover:text-purple-300 flex items-center gap-1 transition-colors">
+                            <Link2 className="w-3 h-3" />
+                            Insert Website Link
+                          </button>
+                        </div>
                         {emailError && <p className="text-[12px] text-red-400">{emailError}</p>}
                         <button
                           onClick={() => void handleSendEmail()}

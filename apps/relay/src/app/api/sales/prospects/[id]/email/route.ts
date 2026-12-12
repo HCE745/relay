@@ -11,6 +11,7 @@ import { htmlToText } from "@/lib/html-to-text"
 import { getSession } from "@/lib/session"
 import { markOutreachDone } from "@/lib/research-progress"
 import { appendToSentFolder } from "@/lib/imap-sent"
+import { trackActivity } from "@/lib/sales-activity"
 
 function plainToHtml(plain: string): string {
   return plain
@@ -57,12 +58,18 @@ export async function POST(
   // Get SMTP config for sending — prefer the session user's imap config,
   // fall back to the super admin's, then Resend.
   const session = await getSession()
-  let fromAddress = "will@getrelay.software"
+  // fromAddress is set to the IMAP config's email once found; never hardcoded
+  let fromAddress = ""
 
-  const imapCfg = session?.superAdminId
-    ? await prisma.imapConfig.findUnique({ where: { superAdminId: session.superAdminId } })
-    : session?.salesUserId
-      ? await prisma.imapConfig.findFirst({ where: { salesUserId: session.salesUserId } }).catch(() => null)
+  // For SA with linked SalesUser (info.salesUserId !== "sa"), prefer their salesUserId ImapConfig
+  // so email attribution uses the SalesUser mailbox. Fall back to superAdminId config if needed.
+  const imapCfg = info.salesUserId !== "sa"
+    ? await prisma.imapConfig.findUnique({ where: { salesUserId: info.salesUserId } }).catch(() => null)
+      ?? (session?.superAdminId
+        ? await prisma.imapConfig.findUnique({ where: { superAdminId: session.superAdminId } })
+        : null)
+    : session?.superAdminId
+      ? await prisma.imapConfig.findUnique({ where: { superAdminId: session.superAdminId } })
       : null
 
   let sentFolderAttempted = false
@@ -110,7 +117,7 @@ export async function POST(
       method: "POST",
       headers: { "Authorization": `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        from: `${info.salesUserName} @ Relay <will@getrelay.software>`,
+        from: `${info.salesUserName} @ Relay <outreach@getrelay.software>`,
         to: [to],
         subject,
         html: bodyHtml,
@@ -122,6 +129,7 @@ export async function POST(
       const err = await r.text()
       return NextResponse.json({ error: `Send failed: ${err}` }, { status: 502 })
     }
+    fromAddress = "outreach@getrelay.software"
   }
 
   // Log the email in CRM
@@ -165,6 +173,10 @@ export async function POST(
       ...(prospect.currentCrmStatus === "researched" ? { currentCrmStatus: "contacted" } : {}),
     },
   })
+
+  // Track activity counters: email sent + prospect contacted
+  trackActivity(info.salesUserId, "emailsSent")
+  trackActivity(info.salesUserId, "prospectsContacted")
 
   // Mark research results for this prospect as done (server-controlled, after confirmed send)
   await markOutreachDone({

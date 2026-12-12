@@ -51,6 +51,27 @@ export async function getSalesSession(): Promise<SalesSessionInfo | null> {
   }
 
   if (session.superAdmin) {
+    // If this SuperAdmin has a matching SalesUser (same email), use their real ID.
+    // This keeps a single login while properly attributing all CRM activity.
+    if (session.email) {
+      const linked = await prisma.salesUser.findUnique({
+        where:  { email: session.email },
+        select: { id: true, role: true, name: true, isDemo: true, isActive: true },
+      })
+      if (linked?.isActive) {
+        return {
+          salesUserId:      linked.id,
+          salesUserRole:    linked.role,
+          salesUserName:    linked.name,
+          isSuperAdmin:     true,
+          isManager:        true,
+          isRep:            false,
+          isDemo:           linked.isDemo,
+          isCrmImpersonation: false,
+        }
+      }
+    }
+
     return {
       salesUserId: "sa",
       salesUserRole: "super_admin",

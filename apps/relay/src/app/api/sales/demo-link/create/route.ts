@@ -16,11 +16,11 @@ export async function POST(req: NextRequest) {
     prospectId?: string | null
     contactId?:  string | null
     email?:      string | null       // used to look up contact when no IDs provided
-    destination?: string | null      // path to link to, defaults to /tour
+    destination?: string | null      // path ("/demo") or full URL ("https://getrelay.software/")
   }
 
   let { prospectId, contactId } = body
-  const destination = body.destination ?? "/tour"
+  const destination = body.destination ?? "/demo"
 
   // If email provided but no IDs, look up the contact and prospect
   if (body.email && !prospectId && !contactId) {
@@ -43,10 +43,15 @@ export async function POST(req: NextRequest) {
 
   const token = randomBytes(9).toString("base64url").slice(0, 12)
 
+  // Full URLs (website, external) pass through; paths are appended to BASE_URL
+  const destinationUrl = destination.startsWith("http")
+    ? destination
+    : `${BASE_URL}${destination}`
+
   await prisma.linkClick.create({
     data: {
       token,
-      destinationUrl: `${BASE_URL}${destination}`,
+      destinationUrl,
       prospectId:  prospectId  ?? null,
       contactId:   contactId   ?? null,
       salesUserId: info.salesUserId !== "sa" ? info.salesUserId : null,

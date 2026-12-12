@@ -12,7 +12,11 @@ export const maxDuration = 60
 export async function POST() {
   const info = await getSalesSession()
   if (!info) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  if (info.isSuperAdmin) return NextResponse.json({ error: "Super admins use /super-admin/crm/imap-sync" }, { status: 400 })
+  // Block only SA sessions with no linked SalesUser account.
+  // An SA with a linked SalesUser (salesUserId !== "sa") can sync their own mailbox here.
+  if (info.isSuperAdmin && info.salesUserId === "sa") {
+    return NextResponse.json({ error: "Super admins use /super-admin/crm/imap-sync" }, { status: 400 })
+  }
 
   const config = await prisma.imapConfig.findUnique({
     where:  { salesUserId: info.salesUserId },

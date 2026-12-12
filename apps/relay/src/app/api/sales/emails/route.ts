@@ -50,11 +50,12 @@ export async function GET(req: NextRequest) {
 
   let where: Record<string, unknown> = { isDeleted: false, isArchived: false }
 
-  if (!info.isSuperAdmin) {
-    // Sales user: show emails attributed to their account.
-    // - sentBySalesUserId: emails THEY composed/sent
-    // - mailboxOwnerSalesUserId + received: emails received in THEIR mailbox
-    // The two conditions together give the full per-user inbox.
+  // Personal workspace: always scope to the calling user's emails.
+  // isSuperAdmin with a real salesUserId (SA who has a linked SalesUser) sees
+  // only their own mailbox here — the SA management view uses /super-admin/crm/emails.
+  // isSuperAdmin with salesUserId === "sa" (no linked account) falls through to
+  // the unscoped query so they aren't silently denied access.
+  if (info.salesUserId !== "sa") {
     where = {
       isDeleted:  false,
       isArchived: false,

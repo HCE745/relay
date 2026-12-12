@@ -151,7 +151,7 @@ export async function GET(req: NextRequest) {
       by: ["salesUserId"],
       where: {
         salesUserId: repId ? repId : { in: repIds },
-        activityType: { in: ["call", "phone", "voicemail"] },
+        activityType: { in: ["CALL_ATTEMPTED", "CALL_CONNECTED", "CALL_VOICEMAIL"] },
         occurredAt:   { gte: rangeStart, lte: rangeEnd },
       },
       _count: { id: true },

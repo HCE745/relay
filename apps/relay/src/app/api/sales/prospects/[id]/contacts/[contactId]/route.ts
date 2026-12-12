@@ -28,9 +28,21 @@ export async function PATCH(
     isPrimaryContact?:    boolean
     isDecisionMaker?:     boolean
     isChampion?:          boolean
+    assignedToId?:        string | null
     linkedinUrl?:         string
     notes?:               string
     verify?:              boolean  // if true, set lastVerifiedAt = now
+  }
+
+  // Validate assignedToId if provided
+  if (body.assignedToId !== undefined && body.assignedToId !== null) {
+    const salesUser = await prisma.salesUser.findUnique({
+      where: { id: body.assignedToId },
+      select: { id: true, isActive: true },
+    })
+    if (!salesUser?.isActive) {
+      return NextResponse.json({ error: "Invalid assignedToId" }, { status: 400 })
+    }
   }
 
   const updated = await prisma.prospectContact.update({
@@ -49,10 +61,12 @@ export async function PATCH(
       ...(typeof body.isPrimaryContact === "boolean" ? { isPrimaryContact: body.isPrimaryContact } : {}),
       ...(typeof body.isDecisionMaker  === "boolean" ? { isDecisionMaker:  body.isDecisionMaker }  : {}),
       ...(typeof body.isChampion       === "boolean" ? { isChampion:       body.isChampion }       : {}),
+      ...("assignedToId" in body ? { assignedToId: body.assignedToId ?? null } : {}),
       ...(body.linkedinUrl         !== undefined ? { linkedinUrl:         body.linkedinUrl }        : {}),
       ...(body.notes               !== undefined ? { notes:               body.notes }               : {}),
       ...(body.verify ? { lastVerifiedAt: new Date() } : {}),
     },
+    include: { assignedTo: { select: { id: true, name: true } } },
   })
 
   return NextResponse.json(updated)

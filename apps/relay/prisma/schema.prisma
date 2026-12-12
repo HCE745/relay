@@ -3312,11 +3312,13 @@ model ProspectContact {
   isPrimaryContact     Boolean              @default(false)
   isDecisionMaker      Boolean              @default(false)
   isChampion           Boolean              @default(false)
+  assignedToId         String?
   lastVerifiedAt       DateTime?
   createdAt            DateTime             @default(now())
   updatedAt            DateTime             @updatedAt
 
   prospect    Prospect         @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  assignedTo  SalesUser?       @relation("ContactAssignment", fields: [assignedToId], references: [id], onDelete: SetNull)
   emails      CrmEmail[]       @relation("ContactEmails")
   activities  SalesCrmActivity[] @relation("ContactActivities")
   tasks       CrmTask[]        @relation("ContactTasks")
@@ -3325,6 +3327,7 @@ model ProspectContact {
 
   @@index([prospectId])
   @@index([email])
+  @@index([assignedToId])
 }
 
 model ProspectNote {
@@ -3492,6 +3495,7 @@ model SalesUser {
   crmRepImpersonationLogs  CrmRepImpersonationLog[] @relation("RepImpersonationLog")
   createdTemplates         CrmEmailTemplate[]       @relation("RepCreatedTemplates")
   claimedResearchResults   ProspectResearchResult[] @relation("ResearchResultClaimedBy")
+  assignedContacts         ProspectContact[]        @relation("ContactAssignment")
   // Onboarding handoff
   onboardingSpecialist     Boolean   @default(false)
   submittedHandoffs        OnboardingHandoff[] @relation("HandoffSubmitter")

@@ -172,32 +172,56 @@ jobs:
           echo "Migrations applied successfully"
 
       # ── Deploy to Vercel ───────────────────────────────────────────────────
-      # Uses vercel CLI deploy (not deploy hook) so ignoreCommand in vercel.json
-      # does not cancel the build. The CLI call blocks until READY or ERROR.
-      - name: Install Vercel CLI
-        run: npm install -g vercel@66
-
+      # Uses the Vercel deploy hook (URL = credential, no token auth required).
+      # Polls deployment status via the Vercel REST API until READY or ERROR.
       - name: Deploy to Vercel
         id: vercel
         env:
+          HOOK_URL_RAW: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
           VERCEL_TOKEN_RAW: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: team_i6ryjLUO1IA79lR3eClG8o0H
-          VERCEL_PROJECT_ID: prj_kZSVylFAKxJ2rzgzaNEIVpKfTAxm
         run: |
+          HOOK_URL="$(printf '%s' "$HOOK_URL_RAW" | tr -d '\n\r')"
           VERCEL_TOKEN="$(printf '%s' "$VERCEL_TOKEN_RAW" | tr -d '\n\r')"
-          echo "Deploying to Vercel production..."
-          # Remove any stale .vercel/project.json — project identity is passed via
-          # VERCEL_ORG_ID / VERCEL_PROJECT_ID env vars already set above.
-          rm -f .vercel/project.json
-          vercel deploy --prod --yes --token="$VERCEL_TOKEN" 2>&1 | tee /tmp/vercel_out.txt
-          EXIT_CODE=${PIPESTATUS[0]}
-          DEPLOY_URL=$(tail -1 /tmp/vercel_out.txt)
-          echo "--- vercel output (tokens redacted) ---"
-          grep -viE 'token|password|secret' /tmp/vercel_out.txt || true
-          echo "--- end vercel output ---"
-          echo "deploy_url=${DEPLOY_URL}" >> "$GITHUB_OUTPUT"
-          echo "Deployment URL: ${DEPLOY_URL}"
-          exit $EXIT_CODE
+
+          echo "Triggering Vercel deploy hook..."
+          RESP=$(curl -sS -X POST "$HOOK_URL")
+          echo "Hook response: $RESP"
+
+          # Extract deployment ID from hook response ({"job":{"id":"..."}})
+          DEPLOY_ID=$(echo "$RESP" | grep -oP '"id"\s*:\s*"\K[^"]+' | head -1)
+          echo "Deployment ID: ${DEPLOY_ID:-unknown}"
+
+          if [ -z "$DEPLOY_ID" ]; then
+            echo "ERROR: deploy hook returned no deployment ID"
+            exit 1
+          fi
+
+          echo "deploy_id=${DEPLOY_ID}" >> "$GITHUB_OUTPUT"
+
+          # Poll until READY or ERROR (max 10 min)
+          echo "Waiting for deployment to become READY..."
+          for i in $(seq 1 60); do
+            sleep 10
+            if [ -n "$VERCEL_TOKEN" ]; then
+              STATE=$(curl -sS \
+                -H "Authorization: Bearer ${VERCEL_TOKEN}" \
+                "https://api.vercel.com/v13/deployments/${DEPLOY_ID}" \
+                | grep -oP '"readyState"\s*:\s*"\K[^"]+' | head -1)
+            else
+              STATE="UNKNOWN"
+            fi
+            echo "  [${i}] state=${STATE:-pending}"
+            if [ "$STATE" = "READY" ]; then
+              echo "Deployment READY."
+              exit 0
+            fi
+            if [ "$STATE" = "ERROR" ] || [ "$STATE" = "CANCELED" ]; then
+              echo "ERROR: Deployment ended in state: ${STATE}"
+              exit 1
+            fi
+          done
+          echo "WARN: Timed out waiting for READY — smoke tests will verify."
+          exit 0
 
       # ── Smoke tests ────────────────────────────────────────────────────────
       - name: Production smoke tests
